@@ -1,0 +1,18 @@
+# Особисті / реальні вивантаження КІАС та бази даних (НЕ публікувати на GitHub!)
+*.xlsx
+*.xls
+*.csv
+*.tsv
+kias-backup-*.json
+*backup*.json
+2026/
+data/
+exports/
+
+# Службові файли ОС та середовища
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.env
+.env.*

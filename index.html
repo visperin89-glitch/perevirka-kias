@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="app-version" content="2026-12-23.1">
+  <title>Перевірка КІАС — Аналітика та контроль якості (БПД)</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/logo-color.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.sheetjs.com" crossorigin>
+
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('kias_theme_v1');
+        if (savedTheme === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@400;600;700&family=Inter:wght@400;500;600;700&family=PT+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'info': '#1d4ed8',
+            'on-info': '#ffffff',
+            'light-primary': '#1f7a3e',
+            'light-on-primary': '#ffffff',
+            'light-primary-hover': '#14542a',
+            'light-on-primary-hover': '#ffffff',
+            'light-primary-tint': '#eef7f1',
+            'light-on-primary-tint': '#14542a',
+            'light-background': '#f4f6f8',
+            'light-on-background': '#0f172a',
+            'light-surface': '#ffffff',
+            'light-on-surface': '#0f172a',
+            'light-surface-elevated': '#ffffff',
+            'light-on-surface-elevated': '#0f172a',
+            'light-surface-variant': '#f8fafc',
+            'light-on-surface-variant': '#475569',
+            'light-outline': '#e2e8f0',
+            'light-safe': '#1f7a3e',
+            'light-on-safe': '#ffffff',
+            'light-safe-container': '#eef7f1',
+            'light-on-safe-container': '#14542a',
+            'light-warning': '#d97706',
+            'light-on-warning': '#0f172a',
+            'light-warning-container': '#fef3c7',
+            'light-on-warning-container': '#92400e',
+            'light-critical': '#dc2626',
+            'light-on-critical': '#ffffff',
+            'light-critical-container': '#fef2f2',
+            'light-on-critical-container': '#991b1b',
+            'dark-primary': '#2ea055',
+            'dark-on-primary': '#041f0d',
+            'dark-primary-hover': '#3bb866',
+            'dark-on-primary-hover': '#041f0d',
+            'dark-primary-tint': '#132d1e',
+            'dark-on-primary-tint': '#9df6ad',
+            'dark-background': '#0b1116',
+            'dark-on-background': '#f1f5f9',
+            'dark-surface': '#131c24',
+            'dark-on-surface': '#f1f5f9',
+            'dark-surface-elevated': '#1a2631',
+            'dark-on-surface-elevated': '#f1f5f9',
+            'dark-surface-variant': '#1a2631',
+            'dark-on-surface-variant': '#94a3b8',
+            'dark-outline': '#263442',
+            'dark-safe': '#2ea055',
+            'dark-on-safe': '#041f0d',
+            'dark-safe-container': '#132d1e',
+            'dark-on-safe-container': '#82da92',
+            'dark-warning': '#f59e0b',
+            'dark-on-warning': '#0b1116',
+            'dark-warning-container': '#2d1f07',
+            'dark-on-warning-container': '#fcd34d',
+            'dark-critical': '#ef4444',
+            'dark-on-critical': '#0b1116',
+            'dark-critical-container': '#2d1215',
+            'dark-on-critical-container': '#fca5a5'
+          },
+          borderRadius: {
+            'sm': '4px',
+            'DEFAULT': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'full': '9999px'
+          },
+          spacing: {
+            'gutter-xs': '4px',
+            'gutter-sm': '8px',
+            'gutter-md': '16px',
+            'gutter-lg': '24px',
+            'gutter-xl': '32px',
+            'section': '32px',
+            'page-margin': '24px'
+          },
+          fontFamily: {
+            'display': ['"Geologica"', '"Inter"', 'sans-serif'],
+            'heading': ['"Geologica"', '"Inter"', 'sans-serif'],
+            'headline': ['"Geologica"', '"Inter"', 'sans-serif'],
+            'title': ['"Geologica"', '"Inter"', 'sans-serif'],
+            'body': ['"Inter"', 'sans-serif'],
+            'label': ['"Inter"', 'sans-serif'],
+            'mono': ['"PT Mono"', 'monospace']
+          },
+          fontSize: {
+            'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+            'display-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+            'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+            'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+            'headline-sm': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+            'title-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+            'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+            'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+            'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }]
+          },
+          transitionDuration: {
+            'state-change': '100ms',
+            'surface-enter': '200ms',
+            'surface-exit': '150ms'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="./styles.css?v=2026-12-23.1">
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased min-h-screen flex flex-col">
+
+  <div class="bpd-accent-strip h-1.5 w-full shrink-0"></div>
+
+  <!-- ==================== ВЕРХНЯ ПАНЕЛЬ ==================== -->
+  <header class="sticky top-0 z-30 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur border-b border-light-outline dark:border-dark-outline">
+    <div class="max-w-7xl mx-auto px-gutter-md py-3 flex flex-wrap items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-3 min-w-0">
+        <img src="./assets/logo-color.svg" alt="Логотип БПД" class="bpd-logo-light h-10 w-auto shrink-0">
+        <img src="./assets/logo-white.svg" alt="Логотип БПД" class="bpd-logo-dark h-10 w-auto shrink-0">
+        <div class="min-w-0">
+          <h1 class="font-heading text-title-lg text-light-on-surface dark:text-dark-on-surface truncate">Перевірка КІАС</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Локальна аналітика та аудит (IndexedDB · GitHub Pages)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <span class="hidden sm:inline">Режим:</span>
+          <select id="shell-scope-select" aria-label="Режим перегляду" class="px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body text-body-sm max-w-[230px]">
+            <option value="ALL">Режим керівника (усі юристи)</option>
+          </select>
+        </label>
+
+        <button type="button" id="btn-backup-export" title="Зберегти резервну копію локальної бази у JSON" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-label-sm transition-colors">
+          <span class="material-symbols-outlined text-[16px]">save</span>
+          <span class="hidden md:inline">Експорт БД (.json)</span>
+        </button>
+
+        <button type="button" id="btn-backup-import" title="Завантажити резервну копію JSON" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-label-sm transition-colors">
+          <span class="material-symbols-outlined text-[16px]">restore</span>
+          <span class="hidden md:inline">Імпорт БД (.json)</span>
+        </button>
+        <input id="backup-file-input" type="file" accept=".json,application/json" class="hidden">
+
+        <button type="button" id="btn-clear-db" title="Очистити локальну базу" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-critical/40 dark:border-dark-critical/40 text-light-critical dark:text-dark-critical hover:bg-light-critical-container dark:hover:bg-dark-critical-container font-label text-label-sm transition-colors">
+          <span class="material-symbols-outlined text-[16px]">delete_outline</span>
+          <span class="hidden lg:inline">Очистити БД</span>
+        </button>
+
+        <button type="button" id="btn-theme-toggle" aria-label="Перемкнути тему" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-sm transition-colors">
+          <span class="material-symbols-outlined text-[18px]" id="theme-icon">dark_mode</span>
+          <span class="hidden sm:inline" id="theme-label">Темна</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== ОСНОВНИЙ КОНТЕНТ ==================== -->
+  <main class="flex-1 w-full max-w-7xl mx-auto px-gutter-md py-gutter-lg">
+    <div id="kias-root"></div>
+  </main>
+
+  <!-- ==================== ПІДВАЛ ==================== -->
+  <footer class="border-t border-light-outline dark:border-dark-outline bg-light-surface/60 dark:bg-dark-surface/60 py-3 px-gutter-md">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      <div class="flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary">lock</span>
+        <span>Усі дані обробляються і зберігаються виключно локально у вашому браузері (IndexedDB) та не передаються на зовнішні сервери.</span>
+      </div>
+      <span class="font-mono text-mono-sm">v2026-12-23.1</span>
+    </div>
+  </footer>
+
+  <!-- Контейнер модальних вікон -->
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-gutter-md overflow-y-auto" role="dialog" aria-modal="true"></div>
+
+  <!-- Контейнер сповіщень (Toast) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[60] flex flex-col gap-gutter-sm max-w-sm w-[calc(100%-2rem)] pointer-events-none" role="status" aria-live="polite"></div>
+
+  <!-- SheetJS для локального читання/експорту Excel (.xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- Локальні модулі додатку -->
+  <script src="./kias-engine.js?v=2026-12-23.1"></script>
+  <script src="./kias-analytics.js?v=2026-12-23.1"></script>
+  <script src="./app.js?v=2026-12-23.1"></script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+/* ==========================================================================
+   Перевірка КІАС — Автономна локальна аналітика та контроль якості (БПД)
+   Світла / темна тема, фірмова палітра БПД, утиліти та стилі друку
+   ========================================================================== */
+
+:root {
+  --bpd-verdant: #286E28;
+  --bpd-emerald: #1f7a3e;
+  --bpd-emerald-dark: #2ea055;
+  --bpd-dusk: #3F5989;
+  --bpd-clover: #C7F167;
+  --bpd-honeydew: #F0FFF0;
+  --bpd-bean-red: #F94D4D;
+  --bpd-bianca: #FFFDEF;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--bpd-emerald);
+  outline-offset: 2px;
+}
+
+html.dark :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline-color: var(--bpd-emerald-dark);
+}
+
+html,
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Перемикач логотипа для світлої / темної теми */
+.bpd-logo-dark {
+  display: none;
+}
+
+html.dark .bpd-logo-light {
+  display: none;
+}
+
+html.dark .bpd-logo-dark {
+  display: block;
+}
+
+/* Декоративна геометрична смуга у фірмовому зеленому кольорі БПД */
+.bpd-accent-strip {
+  background-color: var(--bpd-verdant);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.08) 0px,
+    rgba(255, 255, 255, 0.08) 8px,
+    transparent 8px,
+    transparent 16px
+  );
+}
+
+/* Акуратний скролбар */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* Обрізка тексту в картках правил */
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Стилі для друку */
+@media print {
+  header,
+  footer,
+  #toast-container,
+  #modal-root,
+  button {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
