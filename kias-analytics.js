@@ -10,26 +10,12 @@
   'use strict';
 
   var RULE_META = {
-    char_contradiction: {
-      code: 'char_contradiction',
-      severity: 'critical',
-      group: 'Додаткові характеристики клієнта',
-      label: 'Суперечливі характеристики',
-      desc: 'Одночасно зазначено реальну категорію вразливості та «не належить / не бажав / не зазначено».'
-    },
     char_not_specified: {
       code: 'char_not_specified',
       severity: 'critical',
       group: 'Додаткові характеристики клієнта',
-      label: 'Характеристика «Не зазначено в КІАС»',
-      desc: 'Поле характеристик порожнє або залишилося зі значенням «Не зазначено в КІАС».'
-    },
-    char_refused_bvpd: {
-      code: 'char_refused_bvpd',
-      severity: 'critical',
-      group: 'Додаткові характеристики клієнта',
-      label: 'БВПД без характеристики («Не бажав»)',
-      desc: 'Для справи БВПД зазначено «Клієнт не бажав надати інформацію» — потрібно перевірити право на БВПД.'
+      label: 'Порожня характеристика клієнта',
+      desc: 'Поле «Додаткові характеристики клієнта» порожнє або «Не зазначено в КІАС».'
     },
     kias_service_empty: {
       code: 'kias_service_empty',
@@ -58,13 +44,6 @@
       group: 'Вид послуги КІАС',
       label: 'Конфлікт «Виду послуги КІАС» і суті питання',
       desc: 'У «Надано БППД» суть звучить як представництво/складення процесуальних документів (або навпаки для БВПД).'
-    },
-    char_summary_hint: {
-      code: 'char_summary_hint',
-      severity: 'info',
-      group: 'Додаткові характеристики клієнта',
-      label: 'Підказка: можлива пільгова категорія в суті',
-      desc: 'Інформативно (не є помилкою): клієнт із стандартною категорією «не належить», але в суті згадано УБД, ВПО, інвалідність тощо.'
     },
     empty_summary: {
       code: 'empty_summary',
@@ -1067,7 +1046,7 @@
         '<h3 class="font-heading text-title-md">Додаткові характеристики клієнта</h3>' +
         '<div class="flex flex-col gap-1.5 max-h-[380px] overflow-y-auto pr-1">' +
           asArr(s.byCharacteristics).map(function (ch) {
-            var isWarnToken = ch.name === 'Не зазначено в КІАС' || ch.name === 'Клієнт не бажав надати інформацію' || ch.name === '(порожньо)';
+            var isWarnToken = ch.name === 'Не зазначено в КІАС' || ch.name === '(порожньо)';
             return '<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border ' +
               (isWarnToken ? 'border-light-warning/60 bg-light-warning-container/40 dark:bg-dark-warning-container/30' : 'border-light-outline/60 dark:border-dark-outline/60') + '">' +
               '<span class="font-body text-body-sm">' + esc(ch.name) + '</span>' +
@@ -1167,10 +1146,10 @@
   function renderQualityTab(isAdm, esc) {
     var rc = kiasState.qualityRuleCounts || {};
     var ruleOrder = [
-      'char_contradiction', 'char_not_specified', 'char_refused_bvpd',
+      'char_not_specified',
       'kias_service_empty', 'kias_service_mismatch', 'stuck_pending_30d',
       'kias_service_summary_conflict', 'empty_summary',
-      'stuck_pending_14d', 'same_day_dup', 'char_summary_hint'
+      'stuck_pending_14d', 'same_day_dup'
     ];
 
     var html =
@@ -1184,9 +1163,6 @@
         '<button type="button" data-kias-rule="warning" class="kias-rule-pill px-3 py-1.5 rounded-full border font-label text-label-sm ' +
           (kiasState.qualityRule === 'warning' ? 'bg-light-warning dark:bg-dark-warning text-white border-transparent' : 'border-light-warning/40 bg-light-warning-container/50 dark:bg-dark-warning-container/40 text-light-on-warning-container dark:text-dark-on-warning-container') +
           '">Попередження (' + formatInt(rc.warning || 0) + ')</button>' +
-        '<button type="button" data-kias-rule="info" class="kias-rule-pill px-3 py-1.5 rounded-full border font-label text-label-sm ' +
-          (kiasState.qualityRule === 'info' ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-transparent' : 'border-light-primary/30 bg-light-primary-tint/50 dark:bg-dark-primary-tint/30 text-light-on-primary-tint dark:text-dark-on-primary-tint') +
-          '">Інфо-підказки (' + formatInt(rc.info || 0) + ')</button>' +
       '</div>';
 
     // Detailed rule tiles
@@ -1249,7 +1225,7 @@
         return '<span class="px-2 py-0.5 rounded font-label text-label-sm ' + cls + '">' + esc(lbl) + '</span>';
       }).join('');
 
-      var hasCharIssue = (item.quality_flags || []).some(function (f) { return f === 'char_contradiction' || f === 'char_not_specified' || f === 'char_refused_bvpd'; });
+      var hasCharIssue = (item.quality_flags || []).indexOf('char_not_specified') !== -1;
       var hasServiceIssue = (item.quality_flags || []).some(function (f) { return f.indexOf('kias_service_') === 0; });
 
       html +=

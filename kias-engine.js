@@ -10,7 +10,7 @@
   var DB_VERSION = 1;
   var STORE_RECORDS = 'kias_records';
   var STORE_IMPORTS = 'kias_imports';
-  var RULES_VERSION = 2;
+  var RULES_VERSION = 3;
 
   var CENTRAL_OFFICE_BUREAU_LOWER = 'центральний офіс';
   var CENTRAL_OFFICE_ALLOWED_JURISTS_DISPLAY = [
@@ -36,16 +36,8 @@
     'Прийнято заяву про надання БВПД'
   ]);
 
-  var KIAS_CHAR_NEGATIVE_MARKERS = new Set([
-    'Клієнт не належить до жодної з запропонованих категорій',
-    'Клієнт не бажав надати інформацію',
-    'Не зазначено в КІАС'
-  ]);
-
   var KIAS_CRITICAL_RULES = new Set([
-    'char_contradiction',
     'char_not_specified',
-    'char_refused_bvpd',
     'kias_service_empty',
     'kias_service_mismatch',
     'stuck_pending_30d'
@@ -59,10 +51,7 @@
   ]);
 
   var ALL_RULE_CODES = [
-    'char_contradiction',
     'char_not_specified',
-    'char_refused_bvpd',
-    'char_summary_hint',
     'kias_service_empty',
     'kias_service_mismatch',
     'kias_service_summary_conflict',
@@ -238,21 +227,11 @@
     var summary = String(rec.question_summary || '').trim();
     var summaryLower = summary.toLowerCase();
     var category = String(rec.question_category || '').trim();
-    var categoryLower = category.toLowerCase();
     var rawChar = String(rec.client_characteristics || '').trim();
-    var charTokens = rawChar ? rawChar.split(';').map(function (t) { return t.trim(); }).filter(Boolean) : [];
 
-    // 1. Додаткові характеристики клієнта (CRITICAL)
-    if (!rawChar || charTokens.indexOf('Не зазначено в КІАС') !== -1) {
+    // 1. Додаткові характеристики клієнта (CRITICAL: помилка лише якщо порожньо / «Не зазначено в КІАС»)
+    if (!rawChar || rawChar === 'Не зазначено в КІАС') {
       flags.push('char_not_specified');
-    }
-    var hasNegChar = charTokens.some(function (t) { return KIAS_CHAR_NEGATIVE_MARKERS.has(t); });
-    var hasPosChar = charTokens.some(function (t) { return !KIAS_CHAR_NEGATIVE_MARKERS.has(t); });
-    if (charTokens.length > 1 && hasNegChar && hasPosChar) {
-      flags.push('char_contradiction');
-    }
-    if (aid === 'БВПД' && charTokens.indexOf('Клієнт не бажав надати інформацію') !== -1) {
-      flags.push('char_refused_bvpd');
     }
 
     // 2. Вид послуги КІАС (CRITICAL)
@@ -288,15 +267,7 @@
       }
     }
 
-    // 5. Інфо-підказка: маркер вразливої категорії в суті/категорії (не є помилкою)
-    var combinedHintText = summaryLower + ' ' + categoryLower;
-    if (rawChar === 'Клієнт не належить до жодної з запропонованих категорій') {
-      if (/(^|[^а-яіїєґa-z])(убд|впо)([^а-яіїєґa-z]|$)|(ветеран|військовослужб|учасник[а-яіїєґ']*\s+бойов|внутрішньо\s+переміщ|переселен|інвалід|мсек|домашн[а-яіїєґ']*\s+насильств|зникл[а-яіїєґ']*\s+безвісти|військовополон|загибл[а-яіїєґ']*\s+(захисн|військов))/i.test(combinedHintText)) {
-        flags.push('char_summary_hint');
-      }
-    }
-
-    // 6. Порожня або закоротка суть (< 15 симв.) або без категорії (WARNING)
+    // 5. Порожня або закоротка суть (< 15 симв.) або без категорії (WARNING)
     if (summary.length < 15 || !category) {
       flags.push('empty_summary');
     }
