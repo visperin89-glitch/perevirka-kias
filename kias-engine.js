@@ -10,6 +10,17 @@
   var DB_VERSION = 1;
   var STORE_RECORDS = 'kias_records';
   var STORE_IMPORTS = 'kias_imports';
+  var RULES_VERSION = 2;
+
+  var CENTRAL_OFFICE_BUREAU_LOWER = 'центральний офіс';
+  var CENTRAL_OFFICE_ALLOWED_JURISTS_DISPLAY = [
+    'Туровський Ігор Сергійович',
+    'Пучкова Інна Василівна'
+  ];
+  var CENTRAL_OFFICE_ALLOWED_JURISTS = new Set([
+    'туровський ігор сергійович',
+    'пучкова інна василівна'
+  ]);
 
   var KIAS_PENDING_STATES = new Set([
     'Очікування документів від клієнта',
@@ -42,7 +53,6 @@
 
   var KIAS_WARNING_RULES = new Set([
     'kias_service_summary_conflict',
-    'char_summary_hint',
     'empty_summary',
     'stuck_pending_14d',
     'same_day_dup'
@@ -53,7 +63,6 @@
     'char_not_specified',
     'char_refused_bvpd',
     'char_summary_hint',
-    'bvpd_no_char',
     'kias_service_empty',
     'kias_service_mismatch',
     'kias_service_summary_conflict',
@@ -124,10 +133,40 @@
     return { kiasCaseId: caseId, kiasUrl: url };
   }
 
-  function normalizeKiasWrittenUrl(raw) {
+  function isCentralOfficeBureau(bureau) {
+    return String(bureau || '').replace(/\s+/g, ' ').trim().toLowerCase() === CENTRAL_OFFICE_BUREAU_LOWER;
+  }
+
+  function isAllowedCentralOfficeRecord(bureau, juristName) {
+    if (!isCentralOfficeBureau(bureau)) return true;
+    return CENTRAL_OFFICE_ALLOWED_JURISTS.has(normalizeKiasPersonName(juristName).lower);
+  }
+
+  function normalizeSummaryForDup(raw) {
+    return String(raw || '')
+      .toLowerCase()
+      .replace(/[’ʼ`]/g, "'")
+      .replace(/[.,;:!?«»"()—–\-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function extractKiasWrittenInfo(raw) {
     var s = String(raw || '').trim();
-    if (!s) return '';
-    return /^https:\/\/kias\.legalaid\.gov\.ua\//i.test(s) ? s : '';
+    if (!s) return { url: '', note: '', isWritten: false };
+    var url = '';
+    var hrefMatch = s.match(/href\s*=\s*["'](https?:\/\/[^"']+)["']/i);
+    if (hrefMatch) {
+      url = hrefMatch[1].trim();
+    } else if (/^https?:\/\/\S+$/i.test(s)) {
+      url = s;
+    }
+    var plain = s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    var note = '';
+    if (plain && !/^[-—–.\s]+$/.test(plain)) {
+      note = plain.slice(0, 400);
+    }
+    return { url: url, note: note, isWritten: true };
   }
 
   function parseKiasIsoDate(raw) {
@@ -249,24 +288,17 @@
       }
     }
 
-    // 5. Маркер вразливої категорії в суті/категорії (WARNING)
+    // 5. Інфо-підказка: маркер вразливої категорії в суті/категорії (не є помилкою)
     var combinedHintText = summaryLower + ' ' + categoryLower;
-    var hasCharHint = false;
     if (rawChar === 'Клієнт не належить до жодної з запропонованих категорій') {
       if (/(^|[^а-яіїєґa-z])(убд|впо)([^а-яіїєґa-z]|$)|(ветеран|військовослужб|учасник[а-яіїєґ']*\s+бойов|внутрішньо\s+переміщ|переселен|інвалід|мсек|домашн[а-яіїєґ']*\s+насильств|зникл[а-яіїєґ']*\s+безвісти|військовополон|загибл[а-яіїєґ']*\s+(захисн|військов))/i.test(combinedHintText)) {
         flags.push('char_summary_hint');
-        hasCharHint = true;
       }
     }
 
     // 6. Порожня або закоротка суть (< 15 симв.) або без категорії (WARNING)
     if (summary.length < 15 || !category) {
       flags.push('empty_summary');
-    }
-
-    // 7. Інфо: БВПД із «не належить до категорій» (без маркера в суті)
-    if (aid === 'БВПД' && rawChar === 'Клієнт не належить до жодної з запропонованих категорій' && !hasCharHint) {
-      flags.push('bvpd_no_char');
     }
 
     var calc = computeSeverityAndCount(flags);
@@ -316,6 +348,8 @@
       prev_case_state: r.prev_case_state || '',
       state_changed_at: r.state_changed_at || '',
       written_file_url: r.written_file_url || '',
+      written_note: r.written_note || '',
+      is_written: Boolean(r.is_written || r.written_file_url || r.written_note),
       consultation_unit: r.consultation_unit || '',
       kias_case_id: r.kias_case_id || '',
       kias_url: r.kias_url || '',
@@ -399,13 +433,104 @@
     });
   }
 
+  async function recomputeSameDayDuplicates(importId) {
+    var dupGroups = new Map();
+    recordsMap.forEach(function (r) {
+      if (!r.client_full_name_lower || !r.registered_at) return;
+      if (!isAllowedCentralOfficeRecord(r.bureau, r.jurist_name)) return;
+      var normSum = normalizeSummaryForDup(r.question_summary);
+      if (!normSum) return;
+      var key = [r.registered_at, r.client_full_name_lower, r.aid_type, normSum].join('\u0000');
+      var arr = dupGroups.get(key);
+      if (!arr) {
+        arr = [];
+        dupGroups.set(key, arr);
+      }
+      arr.push(r.registration_number);
+    });
+
+    var dupRegNums = new Set();
+    dupGroups.forEach(function (arr) {
+      if (arr.length > 1) {
+        for (var i = 0; i < arr.length; i++) dupRegNums.add(arr[i]);
+      }
+    });
+
+    var changedDupRecords = [];
+    var periodFrom = '';
+    var periodTo = '';
+    var sameDayDupRows = 0;
+
+    recordsMap.forEach(function (r) {
+      var flags = r.quality_flags ? String(r.quality_flags).split(',').filter(Boolean) : [];
+      var hasDupFlag = flags.indexOf('same_day_dup') !== -1;
+      var shouldHaveDup = dupRegNums.has(r.registration_number);
+
+      if (hasDupFlag !== shouldHaveDup) {
+        var nextFlags = flags.filter(function (f) { return f !== 'same_day_dup'; });
+        if (shouldHaveDup) nextFlags.push('same_day_dup');
+        var calc = computeSeverityAndCount(nextFlags);
+        r.quality_flags = nextFlags.join(',');
+        r.quality_severity = calc.severity;
+        r.issues_count = calc.issuesCount;
+        changedDupRecords.push(r);
+      }
+
+      if (importId && r.last_import_id === importId) {
+        if (r.registered_at) {
+          if (!periodFrom || r.registered_at < periodFrom) periodFrom = r.registered_at;
+          if (!periodTo || r.registered_at > periodTo) periodTo = r.registered_at;
+        }
+        if (shouldHaveDup) sameDayDupRows++;
+      }
+    });
+
+    if (changedDupRecords.length) {
+      for (var ci = 0; ci < changedDupRecords.length; ci += 500) {
+        await idbPutMany(STORE_RECORDS, changedDupRecords.slice(ci, ci + 500));
+      }
+    }
+
+    return {
+      periodFrom: periodFrom,
+      periodTo: periodTo,
+      sameDayDupRows: sameDayDupRows
+    };
+  }
+
+  async function migrateStoredRecordsIfNeeded() {
+    var needsMigration = false;
+    recordsMap.forEach(function (r) {
+      if (needsMigration) return;
+      if (r.rules_version !== RULES_VERSION || String(r.quality_flags || '').indexOf('bvpd_no_char') !== -1) {
+        needsMigration = true;
+      }
+    });
+    if (!needsMigration) return;
+
+    var todayIso = kyivNow().date;
+    var updated = [];
+    recordsMap.forEach(function (r) {
+      var qEval = evaluateKiasQuality(r, todayIso);
+      r.quality_flags = qEval.flags.join(',');
+      r.quality_severity = qEval.severity;
+      r.issues_count = qEval.issuesCount;
+      r.rules_version = RULES_VERSION;
+      updated.push(r);
+    });
+    for (var ci = 0; ci < updated.length; ci += 500) {
+      await idbPutMany(STORE_RECORDS, updated.slice(ci, ci + 500));
+    }
+    await recomputeSameDayDuplicates('');
+  }
+
   function init() {
     if (isHydrated) return Promise.resolve();
     if (initPromise) return initPromise;
     initPromise = Promise.all([
       idbGetAll(STORE_RECORDS),
       idbGetAll(STORE_IMPORTS)
-    ]).then(function (results) {
+    ]).then(async function (results) {
       recordsMap = new Map();
       var recs = results[0] || [];
       for (var i = 0; i < recs.length; i++) {
@@ -418,6 +543,7 @@
       importsList = (results[1] || []).slice().sort(function (a, b) {
         return String(b.uploaded_at || '').localeCompare(String(a.uploaded_at || ''));
       });
+      await migrateStoredRecordsIfNeeded();
       isHydrated = true;
     }).catch(function (err) {
       initPromise = null;
@@ -467,7 +593,9 @@
     var tokens = (!skipExtraFilters && p.q) ? tokenizeSearchQuery(p.q) : [];
 
     var out = [];
+    var allowAllCentral = p.centralMode === 'all';
     recordsMap.forEach(function (r) {
+      if (!allowAllCentral && !isAllowedCentralOfficeRecord(r.bureau, r.jurist_name)) return;
       if (juristFilterLower && r.jurist_name_lower !== juristFilterLower) return;
       if (year && r.record_year !== year) return;
       if (month) {
@@ -479,7 +607,7 @@
       }
       if (bureau) {
         if (bureau === '__NO_CENTRAL__') {
-          if (r.bureau === 'Центральний офіс') return;
+          if (isCentralOfficeBureau(r.bureau)) return;
         } else if (r.bureau !== bureau) {
           return;
         }
@@ -528,7 +656,7 @@
             if (qf.indexOf(',' + rule + ',') === -1) return;
           }
         }
-        if (onlyWritten && !r.written_file_url) return;
+        if (onlyWritten && !(r.is_written || r.written_file_url || r.written_note)) return;
         if (onlyRemote && !r.consultation_unit) return;
         if (onlyChanged && !r.prev_case_state) return;
         if (tokens.length) {
@@ -552,6 +680,7 @@
     var juristsSet = new Set();
 
     recordsMap.forEach(function (r) {
+      if (!isAllowedCentralOfficeRecord(r.bureau, r.jurist_name)) return;
       if (!sc.isAdmin && r.jurist_name_lower !== sc.ownJuristLower) return;
       if (r.record_year) yearsSet.add(r.record_year);
       if (r.bureau) bureausSet.add(r.bureau);
@@ -620,7 +749,7 @@
 
       if (r.client_full_name_lower) clientsSet.add(r.client_full_name_lower);
       if (r.case_state && r.case_state.toLowerCase().indexOf('відмову') !== -1) refusals++;
-      if (r.written_file_url) writtenCount++;
+      if (r.is_written || r.written_file_url || r.written_note) writtenCount++;
       if (r.consultation_unit) remoteCount++;
 
       if (r.quality_severity === 'critical') criticalCount++;
@@ -710,7 +839,7 @@
         jObj.total++;
         if (r.aid_type === 'БППД') jObj.bppd++;
         if (r.aid_type === 'БВПД') jObj.bvpd++;
-        if (r.written_file_url) jObj.written++;
+        if (r.is_written || r.written_file_url || r.written_note) jObj.written++;
         if (r.case_state && r.case_state.toLowerCase().indexOf('відмову') !== -1) jObj.refusals++;
         if (r.quality_severity === 'critical') jObj.critical++;
         if (r.quality_severity === 'warning') jObj.warning++;
@@ -851,13 +980,10 @@
     var offset = Math.max(0, Number(p.offset) || 0);
 
     var totalAll = 0;
-    if (sc.isAdmin) {
-      totalAll = recordsMap.size;
-    } else {
-      recordsMap.forEach(function (r) {
-        if (r.jurist_name_lower === sc.ownJuristLower) totalAll++;
-      });
-    }
+    recordsMap.forEach(function (r) {
+      if (!isAllowedCentralOfficeRecord(r.bureau, r.jurist_name)) return;
+      if (sc.isAdmin || r.jurist_name_lower === sc.ownJuristLower) totalAll++;
+    });
 
     var listRows = filterRecords(p, sc, false);
     listRows.sort(compareByDateDesc);
@@ -912,6 +1038,7 @@
     var b = body || {};
     var importId = String(b.importId || '').trim();
     var rawRows = Array.isArray(b.rows) ? b.rows : [];
+    var centralOnlyAllowed = b.centralOnlyAllowed !== false;
     if (!importId) throw new Error('Відсутній importId');
 
     var now = kyivNow();
@@ -927,15 +1054,25 @@
       if (!r || typeof r !== 'object') continue;
       var regNum = String(r.registration_number || r['Номер справи'] || '').trim();
       if (!regNum || seenInBatch.has(regNum)) continue;
+      var bureauVal = String(r.bureau || r['Бюро'] || '').trim();
+      var jurNorm = normalizeKiasPersonName(r.jurist_name || r['Юрист'] || '');
+      if (centralOnlyAllowed && !isAllowedCentralOfficeRecord(bureauVal, jurNorm.display)) {
+        continue;
+      }
       seenInBatch.add(regNum);
 
       var regDate = parseKiasIsoDate(r.registered_at !== undefined ? r.registered_at : r['Дата справи']);
       var recYear = regDate ? regDate.slice(0, 4) : '';
       var recMonth = regDate ? regDate.slice(0, 7) : '';
-      var jurNorm = normalizeKiasPersonName(r.jurist_name || r['Юрист'] || '');
       var clientNorm = normalizeKiasPersonName(r.client_full_name || r['ПІБ клієнта'] || '');
       var linkInfo = extractKiasLinkInfo(r.kias_url || r.case_link_html || r['Відкрити в КІАС'] || '', r.kias_case_id);
-      var writtenUrl = normalizeKiasWrittenUrl(r.written_file_url || r['Файл письмової консультації'] || '');
+      var writtenInfo = extractKiasWrittenInfo(
+        r.written_file_url ||
+        r.written_consultation_file_url ||
+        r['Файл письмової консультації'] ||
+        r['Посилання на письмову консультацію'] ||
+        ''
+      );
 
       var item = {
         registration_number: regNum,
@@ -944,7 +1081,7 @@
         record_month: recMonth,
         management: String(r.management || r['Управління'] || '').trim(),
         department: String(r.department || r['Відділ'] || '').trim(),
-        bureau: String(r.bureau || r['Бюро'] || '').trim(),
+        bureau: bureauVal,
         jurist_name: jurNorm.display,
         jurist_name_lower: jurNorm.lower,
         client_characteristics: String(r.client_characteristics || r['Додаткові характеристики клієнта'] || '').trim(),
@@ -955,7 +1092,9 @@
         preliminary_review_type: String(r.preliminary_review_type || r.preliminary_review_type_name || r['Вид послуги КІАС'] || '').trim(),
         aid_type: String(r.aid_type || r['Вид послуги'] || '').trim(),
         case_state: String(r.case_state || r['Стан справи'] || '').trim(),
-        written_file_url: writtenUrl,
+        written_file_url: writtenInfo.url,
+        written_note: writtenInfo.note,
+        is_written: Boolean(writtenInfo.isWritten || r.is_written),
         consultation_unit: String(r.consultation_unit || r['Дистанційний пункт доступу'] || '').trim(),
         kias_case_id: linkInfo.kiasCaseId,
         kias_url: linkInfo.kiasUrl
@@ -1019,12 +1158,15 @@
         prev_case_state: prevCaseState,
         state_changed_at: stateChangedAt,
         written_file_url: item.written_file_url,
+        written_note: item.written_note,
+        is_written: item.is_written,
         consultation_unit: item.consultation_unit,
         kias_case_id: item.kias_case_id,
         kias_url: item.kias_url,
         quality_flags: qEval.flags.join(','),
         quality_severity: qEval.severity,
         issues_count: qEval.issuesCount,
+        rules_version: RULES_VERSION,
         review_status: reviewStatus,
         review_note: reviewNote,
         reviewed_by: reviewedBy,
@@ -1054,58 +1196,8 @@
     var importId = String(b.importId || '').trim();
     if (!importId) throw new Error('Відсутній importId');
 
-    // Перерахунок дублів в один день (same_day_dup) по всій базі без дублювання прапорця
-    var dupGroups = new Map();
-    recordsMap.forEach(function (r) {
-      if (!r.client_full_name_lower || !r.registered_at) return;
-      var key = [r.registered_at, r.client_full_name_lower, r.aid_type, r.question_category].join('\u0000');
-      var arr = dupGroups.get(key);
-      if (!arr) {
-        arr = [];
-        dupGroups.set(key, arr);
-      }
-      arr.push(r.registration_number);
-    });
-
-    var dupRegNums = new Set();
-    dupGroups.forEach(function (arr) {
-      if (arr.length > 1) {
-        for (var i = 0; i < arr.length; i++) dupRegNums.add(arr[i]);
-      }
-    });
-
-    var changedDupRecords = [];
-    var periodFrom = '';
-    var periodTo = '';
-    var sameDayDupRows = 0;
-
-    recordsMap.forEach(function (r) {
-      var flags = r.quality_flags ? String(r.quality_flags).split(',').filter(Boolean) : [];
-      var hasDupFlag = flags.indexOf('same_day_dup') !== -1;
-      var shouldHaveDup = dupRegNums.has(r.registration_number);
-
-      if (hasDupFlag !== shouldHaveDup) {
-        var nextFlags = flags.filter(function (f) { return f !== 'same_day_dup'; });
-        if (shouldHaveDup) nextFlags.push('same_day_dup');
-        var calc = computeSeverityAndCount(nextFlags);
-        r.quality_flags = nextFlags.join(',');
-        r.quality_severity = calc.severity;
-        r.issues_count = calc.issuesCount;
-        changedDupRecords.push(r);
-      }
-
-      if (r.last_import_id === importId) {
-        if (r.registered_at) {
-          if (!periodFrom || r.registered_at < periodFrom) periodFrom = r.registered_at;
-          if (!periodTo || r.registered_at > periodTo) periodTo = r.registered_at;
-        }
-        if (shouldHaveDup) sameDayDupRows++;
-      }
-    });
-
-    if (changedDupRecords.length) {
-      await idbPutMany(STORE_RECORDS, changedDupRecords);
-    }
+    // Перерахунок дублів в один день (same_day_dup) по суті питання
+    var dupRes = await recomputeSameDayDuplicates(importId);
 
     var impRecord = importsList.find(function (x) { return x.id === importId; }) || null;
     if (impRecord) {
@@ -1113,15 +1205,15 @@
       impRecord.inserted_count = Math.max(0, Number(b.insertedCount) || 0);
       impRecord.updated_count = Math.max(0, Number(b.updatedCount) || 0);
       impRecord.fixed_issues_count = Math.max(0, Number(b.fixedIssuesCount) || 0);
-      impRecord.period_from = periodFrom;
-      impRecord.period_to = periodTo;
+      impRecord.period_from = dupRes.periodFrom;
+      impRecord.period_to = dupRes.periodTo;
       await idbPutMany(STORE_IMPORTS, [impRecord]);
     }
 
     return {
       ok: true,
       importRecord: impRecord,
-      sameDayDupRows: sameDayDupRows
+      sameDayDupRows: dupRes.sameDayDupRows
     };
   }
 
@@ -1164,6 +1256,7 @@
     await init();
     var s = new Set();
     recordsMap.forEach(function (r) {
+      if (!isAllowedCentralOfficeRecord(r.bureau, r.jurist_name)) return;
       if (r.jurist_name) s.add(r.jurist_name);
     });
     return Array.from(s).sort(function (a, b) { return a.localeCompare(b, 'uk'); });
@@ -1266,6 +1359,7 @@
       });
     }
 
+    await migrateStoredRecordsIfNeeded();
     return { ok: true, recordsCount: validRecs.length, importsCount: validImps.length };
   }
 
@@ -1293,6 +1387,9 @@
     importBackupPayload: importBackupPayload,
     clearAllData: clearAllData,
     normalizeKiasPersonName: normalizeKiasPersonName,
-    evaluateKiasQuality: evaluateKiasQuality
+    evaluateKiasQuality: evaluateKiasQuality,
+    isCentralOfficeBureau: isCentralOfficeBureau,
+    isAllowedCentralOfficeRecord: isAllowedCentralOfficeRecord,
+    CENTRAL_OFFICE_ALLOWED_JURISTS: CENTRAL_OFFICE_ALLOWED_JURISTS_DISPLAY.slice()
   };
 })(window);

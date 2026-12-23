@@ -18,13 +18,13 @@
 - `index.html` — оболонка з Tailwind CSS CDN (фірмові кольори БПД `#286E28` / `#1f7a3e`, light/dark тема), SheetJS CDN (`xlsx-0.20.3`), верхня панель із перемикачем «Режим керівника» / «Фокус на юриста», кнопками експорту/імпорту резервної копії JSON та очищення БД.
 - `styles.css` — змінні теми, шрифти, утиліти та стилі друку.
 - `assets/logo-color.svg`, `assets/logo-white.svg` — офіційний логотип БПД для світлої та темної тем.
-- `kias-engine.js` — локальний рушій IndexedDB (`PerevirkaKiasDB`, сховища `kias_records` та `kias_imports`) + кеш у пам’яті + усі 12 правил аудиту КІАС (`char_contradiction`, `char_not_specified`, `char_refused_bvpd`, `kias_service_empty`, `kias_service_mismatch`, `stuck_pending_30d`, `kias_service_summary_conflict`, `char_summary_hint`, `empty_summary`, `stuck_pending_14d`, `same_day_dup`, `bvpd_no_char`), історія імпортів, перерахунок `fixed_issues_count`, `getPerJuristIssues`, експорт/імпорт резервної копії JSON.
+- `kias-engine.js` — локальний рушій IndexedDB (`PerevirkaKiasDB`, сховища `kias_records` та `kias_imports`) + кеш у пам’яті + 11 правил аудиту КІАС (6 критичних: `char_contradiction`, `char_not_specified`, `char_refused_bvpd`, `kias_service_empty`, `kias_service_mismatch`, `stuck_pending_30d`; 4 попередження: `kias_service_summary_conflict`, `empty_summary`, `stuck_pending_14d`, `same_day_dup` — з перевіркою збігу нормалізованої суті питання; 1 інфо-підказка `char_summary_hint`), фільтр «Центрального офісу» (лише Туровський Ігор Сергійович та Пучкова Інна Василівна), підтримка `Посилання на письмову консультацію`, історія імпортів, перерахунок `fixed_issues_count`, `getPerJuristIssues`, експорт/імпорт резервної копії JSON, авто-міграція правил (`RULES_VERSION = 2`).
 - `kias-analytics.js` — UI усіх 4 вкладок (`Огляд та динаміка`, `Контроль якості`, `Юристи та бюро`, `Реєстр КІАС`), майстер імпорту CSV/JSON/XLSX із фільтрацією перед завантаженням, експорт в Excel та багатоаркушний звіт «Помилки по юристах (.xlsx)».
 - `app.js` — легка оболонка: тема, модальні вікна, тости, маршрутизація API-викликів до `window.KiasEngine`, керування резервними копіями JSON.
 
 ПЕРЕД БУДЬ-ЯКИМИ ЗМІНАМИ:
 - Прочитай наявні файли проекту.
-- Не ламай формат резервної копії JSON (`schemaVersion: 1`, `records`, `imports`) та сумісність 12 правил аудиту.
+- Не ламай формат резервної копії JSON (`schemaVersion: 1`, `records`, `imports`) та сумісність 11 правил аудиту.
 - Після змін обов’язково перевір у браузері через локальний HTTP-сервер: відсутність помилок у консолі, імпорт CSV/XLSX, збереження відміток перевірки після перезавантаження сторінки, перемикання режимів, світлу/темну тему та експорти.
 
 МОЖЛИВІ НАСТУПНІ ПОКРАЩЕННЯ (робити лише за моїм запитом):
