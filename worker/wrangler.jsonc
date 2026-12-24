@@ -1,0 +1,27 @@
+{
+  "name": "perevirka-kias-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-24",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "perevirka-kias-db",
+      "database_id": "0922a31e-3e77-4374-bf86-970e95087299"
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://visperin89-glitch.github.io,http://127.0.0.1:8765,http://localhost:8765,http://localhost:8080"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  }
+}

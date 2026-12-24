@@ -393,7 +393,7 @@
         '<div class="p-gutter-md rounded-lg border-2 border-dashed border-light-outline dark:border-dark-outline bg-light-surface-variant/30 dark:bg-dark-surface-variant/30 flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">' +
           '<div>' +
             '<p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Оберіть офіційне вивантаження КІАС (.csv, .json або .xlsx)</p>' +
-            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Парсинг виконується локально в браузері; перед записом у базу можна відфільтрувати роки, бюро та вид допомоги.</p>' +
+            '<p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Файл розбирається в браузері, а відфільтровані записи зберігаються у спільну хмарну базу (Cloudflare D1).</p>' +
           '</div>' +
           '<label class="inline-flex items-center gap-1.5 px-gutter-md py-2 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer shrink-0">' +
             '<span class="material-symbols-outlined text-[18px]">upload_file</span>' +
@@ -690,10 +690,11 @@
             }
           });
           var importId = startRes.importId;
-          var chunkSize = 500;
+          var isCloud = ctx.getApiBase && ctx.getApiBase() !== 'local-indexeddb';
+          var chunkSize = isCloud ? 150 : 500;
           for (var i = 0; i < totalToSend; i += chunkSize) {
             var slice = rowsToSend.slice(i, i + chunkSize);
-            renderProg('Збереження пакету в локальну базу (IndexedDB)...');
+            renderProg(isCloud ? 'Збереження пакету в хмарну базу (Cloudflare D1)...' : 'Збереження пакету в локальну базу (IndexedDB)...');
             var bRes = await ctx.apiPostJson('/kias/import/batch', { importId: importId, rows: slice, centralOnlyAllowed: centralOnlyAllowed });
             processed += Number(bRes.processed || slice.length);
             insertedTotal += Number(bRes.insertedCount || 0);
@@ -1309,14 +1310,16 @@
       ctx.showToast('Бібліотека Excel (XLSX) ще завантажується', 'warning');
       return;
     }
-    if (!global.KiasEngine || !global.KiasEngine.getPerJuristIssues) {
+    var isCloudMode = ctx.getApiBase && ctx.getApiBase() !== 'local-indexeddb';
+    if (!isCloudMode && (!global.KiasEngine || !global.KiasEngine.getPerJuristIssues)) {
       ctx.showToast('Локальний рушій КІАС не підтримує звіт по юристах', 'error');
       return;
     }
     try {
       ctx.showToast('Формування багатоаркушного звіту по юристах...', 'info');
-      var scope = { isAdmin: true };
-      var data = await global.KiasEngine.getPerJuristIssues(buildQueryParams({}), scope);
+      var data = isCloudMode
+        ? await ctx.apiGetJson('/kias/per-jurist-issues', buildQueryParams({}))
+        : await global.KiasEngine.getPerJuristIssues(buildQueryParams({}), { isAdmin: true });
       if (!data.summaryRows.length) {
         ctx.showToast('За поточними фільтрами відкритих помилок не знайдено', 'warning');
         return;
@@ -1618,8 +1621,17 @@
         }).join('') +
       '</div>';
 
+    var curUser = ctx.getCurrentUser ? ctx.getCurrentUser() : null;
+    var pwdReminderHtml = (curUser && curUser.must_change_password)
+      ? '<div class="p-gutter-sm rounded-md border border-light-warning/50 bg-light-warning-container/60 dark:bg-dark-warning-container/40 text-light-on-warning-container dark:text-dark-on-warning-container font-body text-body-sm flex items-center gap-2">' +
+          '<span class="material-symbols-outlined text-[18px]">password</span>' +
+          '<span>Ви використовуєте тимчасовий пароль. Для безпеки натисніть кнопку <strong>«Пароль»</strong> у верхній панелі та задайте власний.</span>' +
+        '</div>'
+      : '';
+
     container.innerHTML =
       '<div class="flex flex-col gap-gutter-md">' +
+        pwdReminderHtml +
         headerHtml +
         renderFilterBar(isAdm, esc) +
         tabsHtml +

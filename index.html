@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="app-version" content="2026-12-23.3">
+  <meta name="app-version" content="2026-12-24.1">
   <title>Перевірка КІАС — Аналітика та контроль якості (БПД)</title>
   <link rel="icon" type="image/svg+xml" href="./assets/logo-color.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -141,7 +141,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="./styles.css?v=2026-12-23.3">
+  <link rel="stylesheet" href="./styles.css?v=2026-12-24.1">
 </head>
 <body class="bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased min-h-screen flex flex-col">
 
@@ -155,33 +155,12 @@
         <img src="./assets/logo-white.svg" alt="Логотип БПД" class="bpd-logo-dark h-10 w-auto shrink-0">
         <div class="min-w-0">
           <h1 class="font-heading text-title-lg text-light-on-surface dark:text-dark-on-surface truncate">Перевірка КІАС</h1>
-          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Локальна аналітика та аудит (IndexedDB · GitHub Pages)</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Хмарна аналітика та аудит (Cloudflare D1 · GitHub Pages)</p>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <label class="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <span class="hidden sm:inline">Режим:</span>
-          <select id="shell-scope-select" aria-label="Режим перегляду" class="px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body text-body-sm max-w-[230px]">
-            <option value="ALL">Режим керівника (усі юристи)</option>
-          </select>
-        </label>
-
-        <button type="button" id="btn-backup-export" title="Зберегти резервну копію локальної бази у JSON" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-label-sm transition-colors">
-          <span class="material-symbols-outlined text-[16px]">save</span>
-          <span class="hidden md:inline">Експорт БД (.json)</span>
-        </button>
-
-        <button type="button" id="btn-backup-import" title="Завантажити резервну копію JSON" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint font-label text-label-sm transition-colors">
-          <span class="material-symbols-outlined text-[16px]">restore</span>
-          <span class="hidden md:inline">Імпорт БД (.json)</span>
-        </button>
-        <input id="backup-file-input" type="file" accept=".json,application/json" class="hidden">
-
-        <button type="button" id="btn-clear-db" title="Очистити локальну базу" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-critical/40 dark:border-dark-critical/40 text-light-critical dark:text-dark-critical hover:bg-light-critical-container dark:hover:bg-dark-critical-container font-label text-label-sm transition-colors">
-          <span class="material-symbols-outlined text-[16px]">delete_outline</span>
-          <span class="hidden lg:inline">Очистити БД</span>
-        </button>
+        <div id="shell-auth-controls" class="flex flex-wrap items-center gap-2"></div>
 
         <button type="button" id="btn-theme-toggle" aria-label="Перемкнути тему" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface-variant dark:bg-dark-surface-variant font-label text-label-sm transition-colors">
           <span class="material-symbols-outlined text-[18px]" id="theme-icon">dark_mode</span>
@@ -201,9 +180,9 @@
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
       <div class="flex items-center gap-1.5">
         <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary">lock</span>
-        <span>Усі дані обробляються і зберігаються виключно локально у вашому браузері (IndexedDB) та не передаються на зовнішні сервери.</span>
+        <span>Доступ захищено індивідуальною авторизацією; дані зберігаються в ізольованій базі Cloudflare D1 для одночасної роботи команди.</span>
       </div>
-      <span class="font-mono text-mono-sm">v2026-12-23.3</span>
+      <span class="font-mono text-mono-sm">v2026-12-24.1</span>
     </div>
   </footer>
 
@@ -217,8 +196,8 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 
   <!-- Локальні модулі додатку -->
-  <script src="./kias-engine.js?v=2026-12-23.3"></script>
-  <script src="./kias-analytics.js?v=2026-12-23.3"></script>
-  <script src="./app.js?v=2026-12-23.3"></script>
+  <script src="./kias-engine.js?v=2026-12-24.1"></script>
+  <script src="./kias-analytics.js?v=2026-12-24.1"></script>
+  <script src="./app.js?v=2026-12-24.1"></script>
 </body>
 </html>
