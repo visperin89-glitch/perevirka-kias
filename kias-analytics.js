@@ -110,6 +110,18 @@
     recordsHasMore: false,
     recordsOffset: 0,
     recordsLoading: false,
+    clientsSearch: '',
+    clientsMinCases: 'ALL',
+    clientsSort: 'cases',
+    clientsOnlyIssues: false,
+    clientsItems: [],
+    clientsTotal: 0,
+    clientsTotalAll: 0,
+    clientsHasMore: false,
+    clientsOffset: 0,
+    clientsLoading: false,
+    expandedClients: {},
+    clientCasesCache: {},
     juristSort: 'total',
     juristOnlyActive: false,
     summaryData: null,
@@ -122,7 +134,7 @@
     lastLoadedAt: 0
   };
 
-  var searchTimers = { quality: null, records: null };
+  var searchTimers = { quality: null, records: null, clients: null };
 
   function asArr(v) {
     return Array.isArray(v) ? v : [];
@@ -767,7 +779,7 @@
       var pageSize = 200;
       var maxRows = 100000;
       while (allItems.length < maxRows) {
-        var subPath = mode === 'quality' ? '/kias/quality' : '/kias/records';
+        var subPath = mode === 'quality' ? '/kias/quality' : (mode === 'clients' ? '/kias/clients' : '/kias/records');
         var extra = mode === 'quality'
           ? {
               rule: kiasState.qualityRule || 'ALL_ISSUES',
@@ -776,18 +788,27 @@
               limit: pageSize,
               offset: offset
             }
-          : {
-              severity: kiasState.recordsSeverity || 'ALL',
-              state: kiasState.recordsState || 'ALL',
-              category: kiasState.recordsCategory || 'ALL',
-              reviewStatus: kiasState.recordsReviewStatus || 'ALL',
-              onlyWritten: kiasState.recordsOnlyWritten ? '1' : '',
-              onlyRemote: kiasState.recordsOnlyRemote ? '1' : '',
-              onlyChanged: kiasState.recordsOnlyChanged ? '1' : '',
-              q: kiasState.recordsSearch || '',
-              limit: pageSize,
-              offset: offset
-            };
+          : (mode === 'clients'
+            ? {
+                minCases: kiasState.clientsMinCases !== 'ALL' ? kiasState.clientsMinCases : '',
+                sort: kiasState.clientsSort || 'cases',
+                onlyIssues: kiasState.clientsOnlyIssues ? '1' : '',
+                q: kiasState.clientsSearch || '',
+                limit: pageSize,
+                offset: offset
+              }
+            : {
+                severity: kiasState.recordsSeverity || 'ALL',
+                state: kiasState.recordsState || 'ALL',
+                category: kiasState.recordsCategory || 'ALL',
+                reviewStatus: kiasState.recordsReviewStatus || 'ALL',
+                onlyWritten: kiasState.recordsOnlyWritten ? '1' : '',
+                onlyRemote: kiasState.recordsOnlyRemote ? '1' : '',
+                onlyChanged: kiasState.recordsOnlyChanged ? '1' : '',
+                q: kiasState.recordsSearch || '',
+                limit: pageSize,
+                offset: offset
+              });
         var res = await ctx.apiGetJson(subPath, buildQueryParams(extra));
         var page = res.items || [];
         allItems = allItems.concat(page);
@@ -800,36 +821,58 @@
         return;
       }
 
-      var sheetRows = allItems.map(function (r) {
-        var flagsLabels = (r.quality_flags || []).map(function (fl) {
-          return (RULE_META[fl] && RULE_META[fl].label) || fl;
-        }).join('; ');
-        var revObj = REVIEW_STATUS_META[r.review_status || ''] || REVIEW_STATUS_META[''];
-        return {
-          'Дата справи': r.registered_at,
-          'Номер справи КІАС': r.registration_number,
-          'Бюро': r.bureau,
-          'Юрист': r.jurist_name,
-          'ПІБ клієнта': r.client_full_name,
-          'Додаткові характеристики клієнта': r.client_characteristics,
-          'Вид послуги КІАС': r.preliminary_review_type,
-          'Вид послуги': r.aid_type,
-          'Стан справи': r.case_state,
-          'Категорія питання': r.question_category,
-          'Коротка суть питання': r.question_summary,
-          'Рівень зауваження': r.quality_severity,
-          'Виявлені помилки': flagsLabels,
-          'Статус перевірки': revObj.label,
-          'Коментар перевірки': r.review_note,
-          'Посилання в КІАС': r.kias_url
-        };
-      });
+      var sheetRows;
+      var sheetName = 'KIAS_Audit';
+      if (mode === 'clients') {
+        sheetName = 'KIAS_Clients';
+        sheetRows = allItems.map(function (c) {
+          return {
+            'ПІБ клієнта': c.client_full_name,
+            'Усього справ': c.cases_count,
+            'БППД': c.bppd_count,
+            'БВПД': c.bvpd_count,
+            'Письмових': c.written_count,
+            'Помилок (крит./попередж.)': c.issues_count,
+            'Перше звернення': c.first_date,
+            'Останнє звернення': c.last_date,
+            'Додаткові характеристики': c.client_characteristics,
+            'Бюро': asArr(c.bureaus).join('; '),
+            'Юристи': asArr(c.jurists).join('; ')
+          };
+        });
+      } else {
+        sheetRows = allItems.map(function (r) {
+          var flagsLabels = (r.quality_flags || []).map(function (fl) {
+            return (RULE_META[fl] && RULE_META[fl].label) || fl;
+          }).join('; ');
+          var revObj = REVIEW_STATUS_META[r.review_status || ''] || REVIEW_STATUS_META[''];
+          return {
+            'Дата справи': r.registered_at,
+            'Номер справи КІАС': r.registration_number,
+            'Бюро': r.bureau,
+            'Юрист': r.jurist_name,
+            'ПІБ клієнта': r.client_full_name,
+            'Додаткові характеристики клієнта': r.client_characteristics,
+            'Вид послуги КІАС': r.preliminary_review_type,
+            'Вид послуги': r.aid_type,
+            'Стан справи': r.case_state,
+            'Категорія питання': r.question_category,
+            'Коротка суть питання': r.question_summary,
+            'Рівень зауваження': r.quality_severity,
+            'Виявлені помилки': flagsLabels,
+            'Статус перевірки': revObj.label,
+            'Коментар перевірки': r.review_note,
+            'Посилання в КІАС': r.kias_url
+          };
+        });
+      }
 
       var ws = global.XLSX.utils.json_to_sheet(sheetRows);
       var wb = global.XLSX.utils.book_new();
-      global.XLSX.utils.book_append_sheet(wb, ws, 'KIAS_Audit');
+      global.XLSX.utils.book_append_sheet(wb, ws, sheetName);
       var todayStr = new Date().toISOString().slice(0, 10);
-      global.XLSX.writeFile(wb, 'kias_' + (mode === 'quality' ? 'audit_' : 'records_') + todayStr + '.xlsx');
+      var filePrefix = mode === 'quality' ? 'audit_' : (mode === 'clients' ? 'clients_' : 'records_');
+      global.XLSX.writeFile(wb, 'kias_' + filePrefix + todayStr + '.xlsx');
       ctx.showToast('Експортовано рядків: ' + sheetRows.length, 'success');
     } catch (err) {
       ctx.showToast('Помилка експорту: ' + (err && err.message ? err.message : String(err)), 'error');
@@ -1548,6 +1591,145 @@
     return html;
   }
 
+  function renderClientsTab(esc) {
+    var html =
+      '<div class="p-gutter-sm rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex flex-wrap items-center gap-gutter-sm">' +
+        '<input id="kias-cli-search" type="search" value="' + esc(kiasState.clientsSearch) + '" placeholder="Пошук по ПІБ клієнта, № справи, характеристиці, суті..." class="flex-1 min-w-[220px] px-3 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background font-body text-body-sm" />' +
+        '<select id="kias-cli-min" class="px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background font-body text-body-sm">' +
+          '<option value="ALL"' + (kiasState.clientsMinCases === 'ALL' ? ' selected' : '') + '>Усі клієнти</option>' +
+          '<option value="2"' + (kiasState.clientsMinCases === '2' ? ' selected' : '') + '>Повторні (2+ справ)</option>' +
+          '<option value="5"' + (kiasState.clientsMinCases === '5' ? ' selected' : '') + '>Часті (5+ справ)</option>' +
+        '</select>' +
+        '<select id="kias-cli-sort" class="px-2.5 py-1.5 rounded border border-light-outline dark:border-dark-outline bg-light-background dark:bg-dark-background font-body text-body-sm">' +
+          '<option value="cases"' + (kiasState.clientsSort === 'cases' ? ' selected' : '') + '>За кількістю справ</option>' +
+          '<option value="last_date"' + (kiasState.clientsSort === 'last_date' ? ' selected' : '') + '>За останньою датою</option>' +
+          '<option value="name"' + (kiasState.clientsSort === 'name' ? ' selected' : '') + '>За алфавітом (А–Я)</option>' +
+          '<option value="issues"' + (kiasState.clientsSort === 'issues' ? ' selected' : '') + '>За кількістю помилок</option>' +
+        '</select>' +
+        '<label class="inline-flex items-center gap-1 font-label text-label-sm cursor-pointer"><input type="checkbox" id="kias-cli-issues" class="rounded"' + (kiasState.clientsOnlyIssues ? ' checked' : '') + '/> З помилками</label>' +
+        '<span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant ml-auto tabular-nums">' + formatInt(kiasState.clientsItems.length) + ' / ' + formatInt(kiasState.clientsTotal) + ' (усього унікальних: ' + formatInt(kiasState.clientsTotalAll) + ')</span>' +
+      '</div>';
+
+    if (kiasState.clientsLoading && !kiasState.clientsItems.length) {
+      return html + '<div class="p-gutter-lg rounded-lg border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-center font-body text-body-md">Завантаження списку унікальних клієнтів...</div>';
+    }
+
+    html +=
+      '<div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-x-auto">' +
+        '<table class="w-full text-left border-collapse font-body text-body-sm">' +
+          '<thead><tr class="border-b border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
+            '<th class="p-2.5">Клієнт / Характеристика</th>' +
+            '<th class="p-2.5 text-center whitespace-nowrap">Справи</th>' +
+            '<th class="p-2.5 whitespace-nowrap">Період звернень</th>' +
+            '<th class="p-2.5">Бюро / Юристи</th>' +
+            '<th class="p-2.5 text-center whitespace-nowrap">Якість</th>' +
+            '<th class="p-2.5 text-right whitespace-nowrap">Дія</th>' +
+          '</tr></thead>' +
+          '<tbody>';
+
+    if (kiasState.clientsItems.length) {
+      kiasState.clientsItems.forEach(function (c) {
+        var key = c.client_full_name_lower || '';
+        var isExp = Boolean(kiasState.expandedClients[key]);
+        var periodStr = (c.first_date && c.last_date && c.first_date !== c.last_date)
+          ? (c.first_date + ' → ' + c.last_date)
+          : (c.last_date || c.first_date || '—');
+        var bureausShort = asArr(c.bureaus).map(shortBureauName).join(', ');
+        var juristsStr = asArr(c.jurists).join(', ');
+
+        html +=
+          '<tr data-kias-client="' + esc(key) + '" class="kias-client-toggle-row border-b border-light-outline/50 dark:border-dark-outline/50 cursor-pointer hover:bg-light-surface-variant/40 dark:hover:bg-dark-surface-variant/40 align-top transition-colors">' +
+            '<td class="p-2.5 max-w-[300px]">' +
+              '<div class="flex items-start gap-1.5">' +
+                '<span class="material-symbols-outlined text-[18px] mt-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">' + (isExp ? 'expand_less' : 'expand_more') + '</span>' +
+                '<div class="min-w-0">' +
+                  '<div class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">' + esc(c.client_full_name || '—') + '</div>' +
+                  '<div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">' + esc(c.client_characteristics || '(порожньо)') + '</div>' +
+                '</div>' +
+              '</div>' +
+            '</td>' +
+            '<td class="p-2.5 text-center whitespace-nowrap">' +
+              '<div class="font-heading text-title-sm tabular-nums">' + formatInt(c.cases_count) + '</div>' +
+              '<div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">БППД: ' + formatInt(c.bppd_count) + ' · БВПД: ' + formatInt(c.bvpd_count) + '</div>' +
+            '</td>' +
+            '<td class="p-2.5 whitespace-nowrap tabular-nums text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(periodStr) + '</td>' +
+            '<td class="p-2.5 max-w-[260px]">' +
+              '<div class="text-xs font-label">' + esc(bureausShort || '—') + '</div>' +
+              '<div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 truncate" title="' + esc(juristsStr) + '">' + esc(juristsStr || '—') + '</div>' +
+            '</td>' +
+            '<td class="p-2.5 text-center whitespace-nowrap">' +
+              (c.issues_count > 0
+                ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label ' +
+                    (c.critical_count > 0
+                      ? 'bg-light-critical-container dark:bg-dark-critical-container text-light-on-critical-container dark:text-dark-on-critical-container'
+                      : 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container') +
+                  ' tabular-nums">' + formatInt(c.issues_count) + '</span>'
+                : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label bg-light-safe-container dark:bg-dark-safe-container text-light-on-safe-container dark:text-dark-on-safe-container">ОК</span>') +
+            '</td>' +
+            '<td class="p-2.5 text-right whitespace-nowrap">' +
+              '<button type="button" data-kias-client="' + esc(key) + '" class="kias-client-toggle-btn inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-primary/40 bg-light-primary-tint/40 dark:bg-dark-primary-tint/25 text-light-on-primary-tint dark:text-dark-on-primary-tint font-label text-label-sm">' +
+                '<span>' + (isExp ? 'Згорнути' : ('Справи (' + formatInt(c.cases_count) + ')')) + '</span>' +
+              '</button>' +
+            '</td>' +
+          '</tr>';
+
+        if (isExp) {
+          var cached = kiasState.clientCasesCache[key];
+          var innerHtml = '';
+          if (!cached || cached.loading) {
+            innerHtml = '<p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant py-1">Завантаження справ клієнта...</p>';
+          } else if (cached.error) {
+            innerHtml = '<p class="text-xs text-light-critical dark:text-dark-critical py-1">' + esc(cached.error) + '</p>';
+          } else if (!cached.items.length) {
+            innerHtml = '<p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant py-1">Справ за поточними фільтрами не знайдено.</p>';
+          } else {
+            innerHtml = '<div class="flex flex-col gap-2">' +
+              cached.items.map(function (r) {
+                return '<div class="p-2.5 rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline/70 dark:border-dark-outline/70 flex flex-wrap items-start justify-between gap-2">' +
+                  '<div class="flex-1 min-w-[240px] flex flex-col gap-0.5">' +
+                    '<div class="flex flex-wrap items-center gap-2">' +
+                      '<span class="font-label text-label-sm tabular-nums font-semibold">' + esc(r.registration_number) + '</span>' +
+                      '<span class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">' + esc(r.registered_at) + '</span>' +
+                      severityBadgeHtml(r.quality_severity, esc) +
+                      '<span class="text-xs"><strong>' + esc(r.aid_type || 'Невідомо') + '</strong> · ' + esc(r.case_state || '—') + '</span>' +
+                    '</div>' +
+                    '<div class="text-xs text-light-on-surface dark:text-dark-on-surface"><strong>' + esc(r.question_category || '(без категорії)') + ':</strong> ' + esc(r.question_summary || '(суть не зазначена)') + '</div>' +
+                    '<div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(r.jurist_name || '—') + ' · ' + esc(shortBureauName(r.bureau)) + ' · ' + esc(r.client_characteristics || '(порожньо)') + '</div>' +
+                  '</div>' +
+                  '<div class="flex items-center gap-1.5 shrink-0">' +
+                    (r.kias_url ? '<a href="' + esc(r.kias_url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">КІАС ↗</a>' : '') +
+                    (r.written_file_url
+                      ? '<a href="' + esc(r.written_file_url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Консультація ↗</a>'
+                      : (r.is_written
+                        ? '<span title="' + esc(r.written_note || 'Письмова консультація в КІАС') + '" class="inline-flex items-center px-2 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Письмова</span>'
+                        : '')) +
+                  '</div>' +
+                '</div>';
+              }).join('') +
+            '</div>';
+          }
+
+          html +=
+            '<tr class="border-b border-light-outline dark:border-dark-outline">' +
+              '<td colspan="6" class="p-3 bg-light-surface-variant/35 dark:bg-dark-surface-variant/25">' + innerHtml + '</td>' +
+            '</tr>';
+        }
+      });
+    } else {
+      html += '<tr><td colspan="6" class="p-4 text-center text-light-on-surface-variant dark:text-dark-on-surface-variant">Клієнтів за обраними фільтрами не знайдено</td></tr>';
+    }
+
+    html += '</tbody></table></div>';
+
+    if (kiasState.clientsHasMore) {
+      html +=
+        '<div class="flex justify-center">' +
+          '<button type="button" id="kias-cli-more" class="px-gutter-lg py-2 rounded-md border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface font-label text-label-md hover:bg-light-surface-variant dark:hover:bg-dark-surface-variant">Показати ще 50</button>' +
+        '</div>';
+    }
+    return html;
+  }
+
   function renderHtmlOnly(container, ctx) {
     var esc = ctx.esc;
     var isAdm = Boolean(ctx.isAdmin && ctx.isAdmin());
@@ -1568,12 +1750,14 @@
           { id: 'overview', label: 'Огляд та динаміка' },
           { id: 'quality', label: 'Контроль якості', badge: badgeCount },
           { id: 'jurists', label: 'Юристи та бюро' },
-          { id: 'records', label: 'Реєстр КІАС' }
+          { id: 'records', label: 'Реєстр КІАС' },
+          { id: 'clients', label: 'Клієнти' }
         ]
       : [
           { id: 'quality', label: 'Контроль якості', badge: badgeCount },
           { id: 'overview', label: 'Моя статистика' },
-          { id: 'records', label: 'Мої справи в КІАС' }
+          { id: 'records', label: 'Мої справи в КІАС' },
+          { id: 'clients', label: 'Клієнти' }
         ];
 
     var bodyHtml = '';
@@ -1588,6 +1772,8 @@
       bodyHtml = renderQualityTab(isAdm, esc);
     } else if (kiasState.tab === 'jurists' && isAdm) {
       bodyHtml = renderJuristsTab(esc);
+    } else if (kiasState.tab === 'clients') {
+      bodyHtml = renderClientsTab(esc);
     } else {
       bodyHtml = renderRecordsTab(esc);
     }
@@ -1668,7 +1854,8 @@
     var expBtn = document.getElementById('kias-export-btn');
     if (expBtn) {
       expBtn.addEventListener('click', function () {
-        exportToExcel(kiasState.tab === 'quality' ? 'quality' : 'records', ctx);
+        var expMode = kiasState.tab === 'quality' ? 'quality' : (kiasState.tab === 'clients' ? 'clients' : 'records');
+        exportToExcel(expMode, ctx);
       });
     }
 
@@ -1679,6 +1866,7 @@
         kiasState.tab = nextTab;
         if (nextTab === 'quality') loadQualityData(container, ctx, false);
         else if (nextTab === 'records') loadRecordsData(container, ctx, false);
+        else if (nextTab === 'clients') loadClientsData(container, ctx, false);
         else renderHtmlOnly(container, ctx);
       });
     });
@@ -1856,6 +2044,50 @@
     if (recMoreBtn) {
       recMoreBtn.addEventListener('click', function () { loadRecordsData(container, ctx, true); });
     }
+
+    // Clients tab events
+    var cliSearchEl = document.getElementById('kias-cli-search');
+    if (cliSearchEl) {
+      cliSearchEl.addEventListener('input', function () {
+        kiasState.clientsSearch = cliSearchEl.value;
+        clearTimeout(searchTimers.clients);
+        searchTimers.clients = setTimeout(function () {
+          loadClientsData(container, ctx, false);
+        }, 320);
+      });
+    }
+    var cliMinEl = document.getElementById('kias-cli-min');
+    if (cliMinEl) {
+      cliMinEl.addEventListener('change', function () {
+        kiasState.clientsMinCases = cliMinEl.value;
+        loadClientsData(container, ctx, false);
+      });
+    }
+    var cliSortEl = document.getElementById('kias-cli-sort');
+    if (cliSortEl) {
+      cliSortEl.addEventListener('change', function () {
+        kiasState.clientsSort = cliSortEl.value;
+        loadClientsData(container, ctx, false);
+      });
+    }
+    var cliIssuesEl = document.getElementById('kias-cli-issues');
+    if (cliIssuesEl) {
+      cliIssuesEl.addEventListener('change', function () {
+        kiasState.clientsOnlyIssues = cliIssuesEl.checked;
+        loadClientsData(container, ctx, false);
+      });
+    }
+    var cliMoreBtn = document.getElementById('kias-cli-more');
+    if (cliMoreBtn) {
+      cliMoreBtn.addEventListener('click', function () { loadClientsData(container, ctx, true); });
+    }
+    container.querySelectorAll('.kias-client-toggle-row').forEach(function (row) {
+      row.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.closest('a')) return;
+        var clientLower = row.getAttribute('data-kias-client');
+        if (clientLower) toggleClientExpand(clientLower, container, ctx);
+      });
+    });
   }
 
   async function submitReviewUpdate(regNum, reviewStatus, reviewNote, container, ctx) {
@@ -1954,13 +2186,77 @@
     }
   }
 
+  async function loadClientsData(container, ctx, append) {
+    var nextOffset = append ? kiasState.clientsOffset : 0;
+    kiasState.clientsLoading = true;
+    if (!append) renderHtmlOnly(container, ctx);
+    try {
+      var res = await ctx.apiGetJson('/kias/clients', buildQueryParams({
+        minCases: kiasState.clientsMinCases !== 'ALL' ? kiasState.clientsMinCases : '',
+        sort: kiasState.clientsSort || 'cases',
+        onlyIssues: kiasState.clientsOnlyIssues ? '1' : '',
+        q: kiasState.clientsSearch || '',
+        limit: 50,
+        offset: nextOffset
+      }));
+      var cItems = asArr(res.items);
+      kiasState.clientsItems = append ? kiasState.clientsItems.concat(cItems) : cItems;
+      kiasState.clientsTotal = Number(res.total || 0);
+      kiasState.clientsTotalAll = Number(res.totalAll || 0);
+      kiasState.clientsHasMore = Boolean(res.hasMore);
+      kiasState.clientsOffset = nextOffset + cItems.length;
+    } catch (err) {
+      ctx.showToast('Помилка завантаження клієнтів: ' + (err && err.message ? err.message : String(err)), 'error');
+    } finally {
+      kiasState.clientsLoading = false;
+      renderHtmlOnly(container, ctx);
+    }
+  }
+
+  async function toggleClientExpand(clientLower, container, ctx) {
+    if (kiasState.expandedClients[clientLower]) {
+      delete kiasState.expandedClients[clientLower];
+      renderHtmlOnly(container, ctx);
+      return;
+    }
+    kiasState.expandedClients[clientLower] = true;
+    var cached = kiasState.clientCasesCache[clientLower];
+    if (cached && !cached.error && !cached.loading) {
+      renderHtmlOnly(container, ctx);
+      return;
+    }
+    kiasState.clientCasesCache[clientLower] = { loading: true, error: '', items: [] };
+    renderHtmlOnly(container, ctx);
+    try {
+      var res = await ctx.apiGetJson('/kias/client-cases', buildQueryParams({
+        clientLower: clientLower
+      }));
+      kiasState.clientCasesCache[clientLower] = {
+        loading: false,
+        error: '',
+        items: asArr(res.items)
+      };
+    } catch (err) {
+      kiasState.clientCasesCache[clientLower] = {
+        loading: false,
+        error: err && err.message ? err.message : String(err),
+        items: []
+      };
+    }
+    renderHtmlOnly(container, ctx);
+  }
+
   async function loadAllAndRender(container, ctx) {
+    kiasState.expandedClients = {};
+    kiasState.clientCasesCache = {};
     renderHtmlOnly(container, ctx);
     await loadSummaryData(ctx);
     if (kiasState.tab === 'quality') {
       await loadQualityData(container, ctx, false);
     } else if (kiasState.tab === 'records') {
       await loadRecordsData(container, ctx, false);
+    } else if (kiasState.tab === 'clients') {
+      await loadClientsData(container, ctx, false);
     } else {
       renderHtmlOnly(container, ctx);
     }
@@ -1971,6 +2267,9 @@
     kiasState.summaryData = null;
     kiasState.qualityItems = [];
     kiasState.recordsItems = [];
+    kiasState.clientsItems = [];
+    kiasState.expandedClients = {};
+    kiasState.clientCasesCache = {};
     kiasState.qualityRuleCounts = {};
     kiasState.filterOptions = null;
     kiasState.imports = [];

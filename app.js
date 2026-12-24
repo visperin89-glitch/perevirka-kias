@@ -171,7 +171,8 @@
     apiGetJson: function (path, params) {
       var p = Object.assign({}, params || {});
       if (isRealAdmin() && focusJurist && focusJurist !== 'ALL' &&
-          (path === '/kias/summary' || path === '/kias/quality' || path === '/kias/records')) {
+          (path === '/kias/summary' || path === '/kias/quality' || path === '/kias/records' ||
+           path === '/kias/clients' || path === '/kias/client-cases')) {
         p.focusJurist = focusJurist;
       }
       return apiFetch('GET', path, p);

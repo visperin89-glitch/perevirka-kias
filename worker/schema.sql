@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS kias_records (
 
 CREATE INDEX IF NOT EXISTS idx_kias_jurist ON kias_records(jurist_name_lower, registered_at DESC);
 CREATE INDEX IF NOT EXISTS idx_kias_sev_rev ON kias_records(quality_severity, review_status);
+CREATE INDEX IF NOT EXISTS idx_kias_client ON kias_records(client_full_name_lower, registered_at DESC);
 
 CREATE TABLE IF NOT EXISTS summary_cache (
   cache_key TEXT PRIMARY KEY,

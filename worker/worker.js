@@ -1445,6 +1445,134 @@ async function handleRoute(request, env, ctx) {
     }, 200, request, env);
   }
 
+  if (method === 'GET' && path === '/kias/clients') {
+    const user = requireAuth(session);
+    const scope = resolveScope(user, url.searchParams);
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+    const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+    const minCases = Number(url.searchParams.get('minCases')) || 0;
+    const onlyIssues = url.searchParams.get('onlyIssues') === '1';
+    const sortKey = String(url.searchParams.get('sort') || 'cases').trim();
+
+    const baseF = buildFilterWhere(url.searchParams, scope, true);
+    const searchClauses = [baseF.whereSql, "client_full_name_lower != ''"];
+    const searchBinds = baseF.binds.slice();
+    const tokens = tokenizeSearchQuery(url.searchParams.get('q'));
+    for (const tok of tokens) {
+      searchClauses.push('search_text LIKE ?');
+      searchBinds.push(`%${tok}%`);
+    }
+    const searchWhere = searchClauses.join(' AND ');
+
+    const havingParts = [];
+    const havingBinds = [];
+    if (minCases >= 2) {
+      havingParts.push('COUNT(*) >= ?');
+      havingBinds.push(Math.floor(minCases));
+    }
+    if (onlyIssues) {
+      havingParts.push("SUM(CASE WHEN quality_severity IN ('critical', 'warning') THEN 1 ELSE 0 END) > 0");
+    }
+    const havingSql = havingParts.length ? `HAVING ${havingParts.join(' AND ')}` : '';
+
+    let orderSql = 'cases_count DESC, last_date DESC, client_full_name COLLATE NOCASE ASC';
+    if (sortKey === 'last_date') {
+      orderSql = 'last_date DESC, cases_count DESC, client_full_name COLLATE NOCASE ASC';
+    } else if (sortKey === 'name') {
+      orderSql = 'client_full_name COLLATE NOCASE ASC';
+    } else if (sortKey === 'issues') {
+      orderSql = 'issues_count DESC, critical_count DESC, cases_count DESC, last_date DESC';
+    }
+
+    const res = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT COUNT(DISTINCT client_full_name_lower) AS cnt
+         FROM kias_records WHERE ${baseF.whereSql} AND client_full_name_lower != ''`
+      ).bind(...baseF.binds),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS total FROM (
+           SELECT 1 FROM kias_records WHERE ${searchWhere}
+           GROUP BY client_full_name_lower ${havingSql}
+         )`
+      ).bind(...searchBinds, ...havingBinds),
+      env.DB.prepare(
+        `SELECT
+           client_full_name_lower,
+           MAX(client_full_name) AS client_full_name,
+           COUNT(*) AS cases_count,
+           SUM(CASE WHEN aid_type = 'БППД' THEN 1 ELSE 0 END) AS bppd_count,
+           SUM(CASE WHEN aid_type = 'БВПД' THEN 1 ELSE 0 END) AS bvpd_count,
+           SUM(CASE WHEN is_written = 1 OR written_file_url != '' OR written_note != '' THEN 1 ELSE 0 END) AS written_count,
+           SUM(CASE WHEN quality_severity IN ('critical', 'warning') THEN 1 ELSE 0 END) AS issues_count,
+           SUM(CASE WHEN quality_severity = 'critical' THEN 1 ELSE 0 END) AS critical_count,
+           MIN(NULLIF(registered_at, '')) AS first_date,
+           MAX(NULLIF(registered_at, '')) AS last_date,
+           GROUP_CONCAT(DISTINCT REPLACE(NULLIF(bureau, ''), ',', ' ')) AS bureaus_csv,
+           GROUP_CONCAT(DISTINCT REPLACE(NULLIF(jurist_name, ''), ',', ' ')) AS jurists_csv,
+           MAX(CASE WHEN client_characteristics != '' AND client_characteristics != 'Клієнт не належить до жодної з запропонованих категорій' AND client_characteristics != 'Не зазначено в КІАС' THEN client_characteristics ELSE '' END) AS primary_char,
+           MAX(client_characteristics) AS fallback_char,
+           COUNT(DISTINCT NULLIF(client_characteristics, '')) AS distinct_chars
+         FROM kias_records
+         WHERE ${searchWhere}
+         GROUP BY client_full_name_lower
+         ${havingSql}
+         ORDER BY ${orderSql}
+         LIMIT ? OFFSET ?`
+      ).bind(...searchBinds, ...havingBinds, limit, offset)
+    ]);
+
+    const totalAll = Number((res[0].results && res[0].results[0] && res[0].results[0].cnt) || 0);
+    const total = Number((res[1].results && res[1].results[0] && res[1].results[0].total) || 0);
+    const items = (res[2].results || []).map((r) => ({
+      client_full_name_lower: r.client_full_name_lower || '',
+      client_full_name: r.client_full_name || '',
+      cases_count: Number(r.cases_count) || 0,
+      bppd_count: Number(r.bppd_count) || 0,
+      bvpd_count: Number(r.bvpd_count) || 0,
+      written_count: Number(r.written_count) || 0,
+      issues_count: Number(r.issues_count) || 0,
+      critical_count: Number(r.critical_count) || 0,
+      first_date: r.first_date || '',
+      last_date: r.last_date || '',
+      bureaus: r.bureaus_csv ? String(r.bureaus_csv).split(',').map((s) => s.trim()).filter(Boolean) : [],
+      jurists: r.jurists_csv ? String(r.jurists_csv).split(',').map((s) => s.trim()).filter(Boolean) : [],
+      client_characteristics: r.primary_char || r.fallback_char || '',
+      distinct_chars: Number(r.distinct_chars) || 0
+    }));
+
+    return jsonResponse({
+      ok: true,
+      scope: scope.isAdmin ? 'all' : 'own',
+      items,
+      total,
+      totalAll,
+      hasMore: offset + items.length < total
+    }, 200, request, env);
+  }
+
+  if (method === 'GET' && path === '/kias/client-cases') {
+    const user = requireAuth(session);
+    const scope = resolveScope(user, url.searchParams);
+    const clientLower = normalizeKiasPersonName(url.searchParams.get('clientLower') || '').lower;
+    if (!clientLower) {
+      throw new HttpError(400, 'Не вказано клієнта');
+    }
+    const baseF = buildFilterWhere(url.searchParams, scope, true);
+    const res = await env.DB.prepare(
+      `SELECT * FROM kias_records
+       WHERE ${baseF.whereSql} AND client_full_name_lower = ?
+       ORDER BY registered_at DESC, registration_number DESC
+       LIMIT 200`
+    ).bind(...baseF.binds, clientLower).all();
+    const items = (res.results || []).map(mapRecordRow);
+    return jsonResponse({
+      ok: true,
+      client_full_name_lower: clientLower,
+      items,
+      total: items.length
+    }, 200, request, env);
+  }
+
   if (method === 'GET' && path === '/kias/per-jurist-issues') {
     requireAdmin(session);
     const p = new URLSearchParams(url.searchParams);
