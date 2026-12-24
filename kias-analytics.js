@@ -848,21 +848,23 @@
           var revObj = REVIEW_STATUS_META[r.review_status || ''] || REVIEW_STATUS_META[''];
           return {
             'Дата справи': r.registered_at,
-            'Номер справи КІАС': r.registration_number,
+            'Номер справи': r.registration_number,
             'Бюро': r.bureau,
             'Юрист': r.jurist_name,
-            'ПІБ клієнта': r.client_full_name,
             'Додаткові характеристики клієнта': r.client_characteristics,
+            'ПІБ клієнта': r.client_full_name,
+            'Категорія питання': r.question_category,
+            'Коротка суть питання': r.question_summary,
             'Вид послуги КІАС': r.preliminary_review_type,
             'Вид послуги': r.aid_type,
             'Стан справи': r.case_state,
-            'Категорія питання': r.question_category,
-            'Коротка суть питання': r.question_summary,
+            'Файл письмової консультації': r.written_file_url || r.written_note || (r.is_written ? 'Письмова' : ''),
+            'Дистанційний пункт доступу': r.consultation_unit,
+            'Відкрити в КІАС': r.kias_url,
             'Рівень зауваження': r.quality_severity,
             'Виявлені помилки': flagsLabels,
             'Статус перевірки': revObj.label,
-            'Коментар перевірки': r.review_note,
-            'Посилання в КІАС': r.kias_url
+            'Коментар перевірки': r.review_note
           };
         });
       }
@@ -1529,55 +1531,61 @@
     }
 
     html +=
-      '<div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-x-auto">' +
-        '<table class="w-full text-left border-collapse font-body text-body-sm">' +
+      '<div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-auto max-h-[72vh]">' +
+        '<table class="kias-excel-table w-full text-left border-collapse font-body text-body-sm">' +
           '<thead><tr class="border-b border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
-            '<th class="p-2.5">Дата / № КІАС</th>' +
-            '<th class="p-2.5">Клієнт / Характеристика</th>' +
-            '<th class="p-2.5">Послуга КІАС / Стан</th>' +
-            '<th class="p-2.5">Категорія та суть питання</th>' +
-            '<th class="p-2.5">Юрист / Бюро</th>' +
-            '<th class="p-2.5">Дії</th>' +
+            '<th class="kias-col-date p-2 whitespace-nowrap">Дата справи</th>' +
+            '<th class="kias-col-num p-2 whitespace-nowrap">Номер справи</th>' +
+            '<th class="p-2 min-w-[190px]">Бюро</th>' +
+            '<th class="p-2 min-w-[180px]">Юрист</th>' +
+            '<th class="p-2 min-w-[220px] max-w-[300px]">Додаткові характеристики клієнта</th>' +
+            '<th class="p-2 min-w-[180px]">ПІБ клієнта</th>' +
+            '<th class="p-2 min-w-[170px]">Категорія питання</th>' +
+            '<th class="p-2 min-w-[280px] max-w-[420px]">Коротка суть питання</th>' +
+            '<th class="p-2 min-w-[170px]">Вид послуги КІАС</th>' +
+            '<th class="p-2 whitespace-nowrap text-center">Вид послуги</th>' +
+            '<th class="p-2 min-w-[200px]">Стан справи</th>' +
+            '<th class="p-2 min-w-[150px] text-center">Файл письмової консультації</th>' +
+            '<th class="p-2 min-w-[160px]">Дистанційний пункт доступу</th>' +
+            '<th class="p-2 whitespace-nowrap text-center">Відкрити в КІАС</th>' +
           '</tr></thead>' +
           '<tbody>' +
             (kiasState.recordsItems.length
               ? kiasState.recordsItems.map(function (r) {
-                  return '<tr class="border-b border-light-outline/50 dark:border-dark-outline/50 align-top">' +
-                    '<td class="p-2.5 whitespace-nowrap">' +
-                      '<div class="font-label text-label-md tabular-nums">' + esc(r.registration_number) + '</div>' +
-                      '<div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(r.registered_at) + '</div>' +
-                      '<div class="mt-1">' + severityBadgeHtml(r.quality_severity, esc) + '</div>' +
+                  return '<tr class="border-b border-light-outline/50 dark:border-dark-outline/50 align-top hover:brightness-95 dark:hover:brightness-110 transition-all">' +
+                    '<td class="kias-col-date p-2 whitespace-nowrap tabular-nums text-xs">' + esc(r.registered_at || '—') + '</td>' +
+                    '<td class="kias-col-num p-2 whitespace-nowrap">' +
+                      '<div class="font-label text-label-sm tabular-nums">' + esc(r.registration_number) + '</div>' +
+                      '<div class="mt-0.5">' + severityBadgeHtml(r.quality_severity, esc) + '</div>' +
                     '</td>' +
-                    '<td class="p-2.5 max-w-[240px]">' +
-                      '<div class="font-semibold">' + esc(r.client_full_name || '—') + '</div>' +
-                      '<div class="text-light-on-surface-variant dark:text-dark-on-surface-variant text-xs mt-0.5">' + esc(r.client_characteristics || '(порожньо)') + '</div>' +
+                    '<td class="p-2 text-xs min-w-[190px]">' + esc(r.bureau || '—') + '</td>' +
+                    '<td class="p-2 text-xs min-w-[180px] font-label">' + esc(r.jurist_name || '—') + '</td>' +
+                    '<td class="p-2 text-xs min-w-[220px] max-w-[300px]">' + esc(r.client_characteristics || '(порожньо)') + '</td>' +
+                    '<td class="p-2 text-xs min-w-[180px] font-semibold">' + esc(r.client_full_name || '—') + '</td>' +
+                    '<td class="p-2 text-xs min-w-[170px]">' + esc(r.question_category || '(без категорії)') + '</td>' +
+                    '<td class="p-2 text-xs min-w-[280px] max-w-[420px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(r.question_summary || '(суть не зазначена)') + '</td>' +
+                    '<td class="p-2 text-xs min-w-[170px]">' + esc(r.preliminary_review_type || '(порожньо)') + '</td>' +
+                    '<td class="p-2 text-xs whitespace-nowrap font-label text-center">' + esc(r.aid_type || 'Невідомо') + '</td>' +
+                    '<td class="p-2 text-xs min-w-[200px]">' +
+                      '<div>' + esc(r.case_state || '—') + '</div>' +
+                      (r.prev_case_state ? '<div class="text-light-primary dark:text-dark-primary mt-0.5">Було: ' + esc(r.prev_case_state) + '</div>' : '') +
                     '</td>' +
-                    '<td class="p-2.5 max-w-[240px]">' +
-                      '<div class="font-label text-label-sm">' + esc(r.preliminary_review_type || '(порожньо)') + ' · <strong>' + esc(r.aid_type || 'Невідомо') + '</strong></div>' +
-                      '<div class="text-xs mt-0.5">' + esc(r.case_state || '—') + '</div>' +
-                      (r.prev_case_state ? '<div class="text-xs text-light-primary dark:text-dark-primary mt-0.5">Було: ' + esc(r.prev_case_state) + '</div>' : '') +
+                    '<td class="p-2 text-xs min-w-[150px] text-center whitespace-nowrap">' +
+                      (r.written_file_url
+                        ? '<a href="' + esc(r.written_file_url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Консультація ↗</a>'
+                        : (r.is_written
+                          ? '<span title="' + esc(r.written_note || 'Письмова консультація в КІАС') + '" class="inline-flex items-center px-2 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Письмова</span>'
+                          : '—')) +
                     '</td>' +
-                    '<td class="p-2.5 max-w-[300px]">' +
-                      '<div class="font-label text-label-sm">' + esc(r.question_category || '(без категорії)') + '</div>' +
-                      '<div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">' + esc(r.question_summary || '(суть не зазначена)') + '</div>' +
-                    '</td>' +
-                    '<td class="p-2.5 max-w-[200px]">' +
-                      '<div class="font-label text-label-sm">' + esc(r.jurist_name) + '</div>' +
-                      '<div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">' + esc(shortBureauName(r.bureau)) + '</div>' +
-                    '</td>' +
-                    '<td class="p-2.5 whitespace-nowrap">' +
-                      '<div class="flex flex-col gap-1">' +
-                        (r.kias_url ? '<a href="' + esc(r.kias_url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">КІАС ↗</a>' : '') +
-                        (r.written_file_url
-                          ? '<a href="' + esc(r.written_file_url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm">Консультація ↗</a>'
-                          : (r.is_written
-                            ? '<span title="' + esc(r.written_note || 'Письмова консультація в КІАС') + '" class="inline-flex items-center px-2 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Письмова</span>'
-                            : '')) +
-                      '</div>' +
+                    '<td class="p-2 text-xs min-w-[160px]">' + esc(r.consultation_unit || '—') + '</td>' +
+                    '<td class="p-2 text-xs whitespace-nowrap text-center">' +
+                      (r.kias_url
+                        ? '<a href="' + esc(r.kias_url) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Відкрити ↗</a>'
+                        : '—') +
                     '</td>' +
                   '</tr>';
                 }).join('')
-              : '<tr><td colspan="6" class="p-4 text-center text-light-on-surface-variant dark:text-dark-on-surface-variant">Записів за обраними фільтрами не знайдено</td></tr>') +
+              : '<tr><td colspan="14" class="p-4 text-center text-light-on-surface-variant dark:text-dark-on-surface-variant">Записів за обраними фільтрами не знайдено</td></tr>') +
           '</tbody>' +
         '</table>' +
       '</div>';
@@ -1738,6 +1746,17 @@
     }
     if (!isAdm && kiasState.tab === 'jurists') {
       kiasState.tab = 'quality';
+    }
+
+    var mainEl = document.querySelector('main');
+    if (mainEl) {
+      if (kiasState.tab === 'records') {
+        mainEl.classList.remove('max-w-7xl');
+        mainEl.classList.add('max-w-[98vw]');
+      } else {
+        mainEl.classList.remove('max-w-[98vw]');
+        mainEl.classList.add('max-w-7xl');
+      }
     }
 
     var latestImp = kiasState.imports && kiasState.imports[0];

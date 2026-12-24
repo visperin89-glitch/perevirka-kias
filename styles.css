@@ -103,6 +103,81 @@ html.dark .bpd-logo-dark {
   overflow: hidden;
 }
 
+/* Таблиця «Реєстр КІАС» у форматі Excel із фіксованим заголовком і першими двома колонками */
+.kias-excel-table th,
+.kias-excel-table td {
+  border-right: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.kias-excel-table th:last-child,
+.kias-excel-table td:last-child {
+  border-right: none;
+}
+
+.kias-excel-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background-color: #f8fafc;
+  box-shadow: inset 0 -1px 0 rgba(148, 163, 184, 0.4);
+}
+
+html.dark .kias-excel-table thead th {
+  background-color: #1a2631;
+  box-shadow: inset 0 -1px 0 rgba(100, 116, 139, 0.45);
+}
+
+.kias-excel-table tbody tr {
+  background-color: #ffffff;
+}
+
+.kias-excel-table tbody tr:nth-child(even) {
+  background-color: #f8fafc;
+}
+
+html.dark .kias-excel-table tbody tr {
+  background-color: #131c24;
+}
+
+html.dark .kias-excel-table tbody tr:nth-child(even) {
+  background-color: #17222c;
+}
+
+@media (min-width: 768px) {
+  .kias-excel-table .kias-col-date {
+    position: sticky;
+    left: 0;
+    z-index: 10;
+    width: 108px;
+    min-width: 108px;
+    background-color: inherit;
+  }
+
+  .kias-excel-table .kias-col-num {
+    position: sticky;
+    left: 108px;
+    z-index: 10;
+    min-width: 132px;
+    background-color: inherit;
+    border-right: 2px solid var(--bpd-emerald) !important;
+  }
+
+  html.dark .kias-excel-table .kias-col-num {
+    border-right-color: var(--bpd-emerald-dark) !important;
+  }
+
+  .kias-excel-table thead th.kias-col-date,
+  .kias-excel-table thead th.kias-col-num {
+    z-index: 30;
+    background-color: #f8fafc;
+  }
+
+  html.dark .kias-excel-table thead th.kias-col-date,
+  html.dark .kias-excel-table thead th.kias-col-num {
+    background-color: #1a2631;
+  }
+}
+
 /* Стилі для друку */
 @media print {
   header,
