@@ -73,11 +73,13 @@ CREATE TABLE IF NOT EXISTS kias_records (
 );
 
 CREATE INDEX IF NOT EXISTS idx_kias_jurist ON kias_records(jurist_name_lower, registered_at DESC);
-CREATE INDEX IF NOT EXISTS idx_kias_year_month ON kias_records(record_year, record_month);
-CREATE INDEX IF NOT EXISTS idx_kias_bureau ON kias_records(bureau);
 CREATE INDEX IF NOT EXISTS idx_kias_sev_rev ON kias_records(quality_severity, review_status);
-CREATE INDEX IF NOT EXISTS idx_kias_dup ON kias_records(registered_at, client_full_name_lower, aid_type);
-CREATE INDEX IF NOT EXISTS idx_kias_import ON kias_records(last_import_id);
+
+CREATE TABLE IF NOT EXISTS summary_cache (
+  cache_key TEXT PRIMARY KEY,
+  payload_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS kias_imports (
   id TEXT PRIMARY KEY,

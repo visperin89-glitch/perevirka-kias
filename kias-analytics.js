@@ -657,7 +657,17 @@
         var processed = 0;
         var insertedTotal = 0;
         var updatedTotal = 0;
+        var unchangedTotal = 0;
         var fixedTotal = 0;
+        var periodFrom = '';
+        var periodTo = '';
+        for (var pi = 0; pi < rowsToSend.length; pi++) {
+          var rd = rowsToSend[pi].registered_at || '';
+          if (rd) {
+            if (!periodFrom || rd < periodFrom) periodFrom = rd;
+            if (!periodTo || rd > periodTo) periodTo = rd;
+          }
+        }
 
         function renderProg(statusText) {
           var pct = totalToSend ? Math.min(100, Math.round((processed / totalToSend) * 100)) : 0;
@@ -672,6 +682,7 @@
             '<div class="flex flex-wrap gap-3 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
               '<span>Додано: <strong>' + formatInt(insertedTotal) + '</strong></span>' +
               '<span>Оновлено: <strong>' + formatInt(updatedTotal) + '</strong></span>' +
+              (unchangedTotal ? '<span>Без змін: <strong>' + formatInt(unchangedTotal) + '</strong></span>' : '') +
               '<span>Виправлено зауважень: <strong class="text-light-safe dark:text-dark-safe">' + formatInt(fixedTotal) + '</strong></span>' +
             '</div>';
         }
@@ -699,6 +710,7 @@
             processed += Number(bRes.processed || slice.length);
             insertedTotal += Number(bRes.insertedCount || 0);
             updatedTotal += Number(bRes.updatedCount || 0);
+            unchangedTotal += Number(bRes.unchangedCount || 0);
             fixedTotal += Number(bRes.fixedIssuesCount || 0);
             renderProg('Завантаження триває...');
             await new Promise(function (resolve) { setTimeout(resolve, 0); });
@@ -709,11 +721,14 @@
             totalRows: totalToSend,
             insertedCount: insertedTotal,
             updatedCount: updatedTotal,
-            fixedIssuesCount: fixedTotal
+            fixedIssuesCount: fixedTotal,
+            periodFrom: periodFrom,
+            periodTo: periodTo
           });
           renderProg('Імпорт успішно завершено!');
           ctx.showToast(
             'Імпорт КІАС завершено: додано ' + insertedTotal + ', оновлено ' + updatedTotal +
+            (unchangedTotal ? (', без змін ' + unchangedTotal) : '') +
             (fixedTotal ? (', виправлено ' + fixedTotal) : '') +
             (finRes && finRes.sameDayDupRows ? (', знайдено дублів у день: ' + finRes.sameDayDupRows) : ''),
             'success'
@@ -1866,10 +1881,12 @@
     kiasState.summaryLoading = true;
     kiasState.summaryError = '';
     try {
-      var res = await ctx.apiGetJson('/kias/summary', buildQueryParams({}));
+      var res = await ctx.apiGetJson('/kias/summary', buildQueryParams({
+        includeOptions: kiasState.filterOptions ? '0' : '1'
+      }));
       kiasState.summaryData = res.summary || null;
       if (res.summary) kiasState.lastLoadedAt = Date.now();
-      kiasState.filterOptions = res.filterOptions || {};
+      if (res.filterOptions) kiasState.filterOptions = res.filterOptions;
       kiasState.imports = res.imports || [];
       kiasState.scope = res.scope || 'own';
       kiasState.ownJuristName = res.ownJuristName || '';

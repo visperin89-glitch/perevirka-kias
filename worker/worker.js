@@ -786,6 +786,63 @@ async function recomputeSameDayDuplicates(env, importId) {
   return { periodFrom, periodTo, sameDayDupRows, changedCount: stmts.length };
 }
 
+function buildSummaryCacheKey(scope, params, wantOptions) {
+  const prefix = scope.isAdmin ? 'all' : `own:${scope.ownJuristLower}`;
+  return [
+    prefix,
+    params.get('year') || 'ALL',
+    params.get('month') || 'ALL',
+    scope.isAdmin ? (params.get('bureau') || 'ALL') : '',
+    scope.isAdmin ? (params.get('jurist') || 'ALL') : '',
+    params.get('aidType') || 'ALL',
+    params.get('prelimType') || 'ALL',
+    params.get('state') || 'ALL',
+    params.get('category') || 'ALL',
+    wantOptions ? '1' : '0'
+  ].join('|');
+}
+
+function isUnfilteredSummary(scope, params) {
+  const keys = ['year', 'month', 'aidType', 'prelimType', 'state', 'category'];
+  if (scope.isAdmin) keys.push('bureau', 'jurist');
+  for (const k of keys) {
+    const v = String(params.get(k) || '').trim();
+    if (v && v !== 'ALL') return false;
+  }
+  return true;
+}
+
+function stripDupFlag(flagsStr) {
+  if (!flagsStr) return '';
+  return String(flagsStr).split(',').filter((f) => f && f !== 'same_day_dup').sort().join(',');
+}
+
+function isRecordUnchanged(ex, item, newFlagsArr) {
+  if (!ex) return false;
+  if (Number(ex.rules_version) !== RULES_VERSION) return false;
+  if ((ex.registered_at || '') !== item.registered_at) return false;
+  if ((ex.management || '') !== item.management) return false;
+  if ((ex.department || '') !== item.department) return false;
+  if ((ex.bureau || '') !== item.bureau) return false;
+  if ((ex.jurist_name || '') !== item.jurist_name) return false;
+  if ((ex.client_characteristics || '') !== item.client_characteristics) return false;
+  if ((ex.client_full_name || '') !== item.client_full_name) return false;
+  if ((ex.question_category || '') !== item.question_category) return false;
+  if ((ex.question_summary || '') !== item.question_summary) return false;
+  if ((ex.preliminary_review_type || '') !== item.preliminary_review_type) return false;
+  if ((ex.aid_type || '') !== item.aid_type) return false;
+  if ((ex.case_state || '') !== item.case_state) return false;
+  if ((ex.written_file_url || '') !== item.written_file_url) return false;
+  if ((ex.written_note || '') !== item.written_note) return false;
+  if (Number(ex.is_written || 0) !== item.is_written) return false;
+  if ((ex.consultation_unit || '') !== item.consultation_unit) return false;
+  if ((ex.kias_case_id || '') !== item.kias_case_id) return false;
+  if ((ex.kias_url || '') !== item.kias_url) return false;
+  const exNonDup = stripDupFlag(ex.quality_flags);
+  const newNonDup = newFlagsArr.filter((f) => f && f !== 'same_day_dup').sort().join(',');
+  return exNonDup === newNonDup;
+}
+
 // ==================== Роутинг запитів ====================
 
 async function handleRoute(request, env, ctx) {
@@ -1065,7 +1122,17 @@ async function handleRoute(request, env, ctx) {
   if (method === 'GET' && path === '/kias/summary') {
     const user = requireAuth(session);
     const scope = resolveScope(user, url.searchParams);
+    const wantOptions = url.searchParams.get('includeOptions') !== '0';
+    const cacheKey = buildSummaryCacheKey(scope, url.searchParams, wantOptions);
+
+    const cached = await env.DB.prepare('SELECT payload_json FROM summary_cache WHERE cache_key = ?')
+      .bind(cacheKey).first();
+    if (cached && cached.payload_json) {
+      return jsonResponse(JSON.parse(cached.payload_json), 200, request, env);
+    }
+
     const { whereSql, binds } = buildFilterWhere(url.searchParams, scope, false);
+    const unfiltered = isUnfilteredSummary(scope, url.searchParams);
 
     const optWhere = scope.isAdmin
       ? CENTRAL_OFFICE_ALLOWED_SQL
@@ -1132,17 +1199,14 @@ async function handleRoute(request, env, ctx) {
          FROM kias_records WHERE ${whereSql}
          GROUP BY client_characteristics`
       ).bind(...binds),
-      env.DB.prepare(`SELECT DISTINCT record_year FROM kias_records WHERE ${optWhere} AND record_year != ''`).bind(...optBinds),
-      env.DB.prepare(`SELECT DISTINCT bureau FROM kias_records WHERE ${optWhere} AND bureau != ''`).bind(...optBinds),
-      env.DB.prepare(`SELECT DISTINCT case_state FROM kias_records WHERE ${optWhere} AND case_state != ''`).bind(...optBinds),
-      env.DB.prepare(`SELECT DISTINCT question_category FROM kias_records WHERE ${optWhere} AND question_category != ''`).bind(...optBinds),
-      env.DB.prepare(`SELECT DISTINCT preliminary_review_type FROM kias_records WHERE ${optWhere}`).bind(...optBinds),
       env.DB.prepare(
         `SELECT * FROM kias_imports ORDER BY uploaded_at DESC LIMIT ${scope.isAdmin ? 12 : 1}`
       )
     ];
 
+    let idxJurist = -1;
     if (scope.isAdmin) {
+      idxJurist = batchStmts.length;
       batchStmts.push(
         env.DB.prepare(
           `SELECT jurist_name_lower, MAX(jurist_name) AS jurist_name, MAX(bureau) AS bureau,
@@ -1158,15 +1222,33 @@ async function handleRoute(request, env, ctx) {
            GROUP BY jurist_name_lower ORDER BY total DESC`
         ).bind(...binds)
       );
+    }
+
+    let idxCatsOnly = -1;
+    let idxOptStart = -1;
+    if (unfiltered && wantOptions) {
+      idxCatsOnly = batchStmts.length;
       batchStmts.push(
-        env.DB.prepare(
-          `SELECT DISTINCT jurist_name FROM kias_records WHERE ${CENTRAL_OFFICE_ALLOWED_SQL} AND jurist_name != ''`
-        )
+        env.DB.prepare(`SELECT DISTINCT question_category FROM kias_records WHERE ${optWhere} AND question_category != ''`).bind(...optBinds)
       );
+    } else if (!unfiltered && wantOptions) {
+      idxOptStart = batchStmts.length;
+      batchStmts.push(env.DB.prepare(`SELECT DISTINCT record_year FROM kias_records WHERE ${optWhere} AND record_year != ''`).bind(...optBinds));
+      batchStmts.push(env.DB.prepare(`SELECT DISTINCT bureau FROM kias_records WHERE ${optWhere} AND bureau != ''`).bind(...optBinds));
+      batchStmts.push(env.DB.prepare(`SELECT DISTINCT case_state FROM kias_records WHERE ${optWhere} AND case_state != ''`).bind(...optBinds));
+      batchStmts.push(env.DB.prepare(`SELECT DISTINCT question_category FROM kias_records WHERE ${optWhere} AND question_category != ''`).bind(...optBinds));
+      batchStmts.push(env.DB.prepare(`SELECT DISTINCT preliminary_review_type FROM kias_records WHERE ${optWhere}`).bind(...optBinds));
+      if (scope.isAdmin) {
+        batchStmts.push(env.DB.prepare(`SELECT DISTINCT jurist_name FROM kias_records WHERE ${CENTRAL_OFFICE_ALLOWED_SQL} AND jurist_name != ''`));
+      }
     }
 
     const res = await env.DB.batch(batchStmts);
     const kpi = (res[0].results && res[0].results[0]) || {};
+    const byMonth = res[1].results || [];
+    const byBureau = res[2].results || [];
+    const byPrelim = res[3].results || [];
+    const byState = res[4].results || [];
 
     const charMap = new Map();
     for (const row of (res[7].results || [])) {
@@ -1181,8 +1263,8 @@ async function handleRoute(request, env, ctx) {
       .map(([name, cnt]) => ({ name, cnt }))
       .sort((a, b) => b.cnt - a.cnt);
 
-    const byJurist = scope.isAdmin
-      ? (res[14].results || []).map((j) => ({
+    const byJurist = (scope.isAdmin && idxJurist !== -1)
+      ? (res[idxJurist].results || []).map((j) => ({
           jurist_name_lower: j.jurist_name_lower || '',
           jurist_name: j.jurist_name || '(не вказано)',
           bureau: j.bureau || '',
@@ -1199,16 +1281,28 @@ async function handleRoute(request, env, ctx) {
       : [];
 
     const sortUk = (a, b) => a.localeCompare(b, 'uk');
-    const filterOptions = {
-      years: (res[8].results || []).map((x) => x.record_year).sort().reverse(),
-      bureaus: (res[9].results || []).map((x) => x.bureau).sort(sortUk),
-      states: (res[10].results || []).map((x) => x.case_state).sort(sortUk),
-      categories: (res[11].results || []).map((x) => x.question_category).sort(sortUk),
-      prelimTypes: (res[12].results || []).map((x) => x.preliminary_review_type || '').sort(sortUk),
-      jurists: scope.isAdmin ? (res[15].results || []).map((x) => x.jurist_name).sort(sortUk) : []
-    };
+    let filterOptions = null;
+    if (unfiltered && wantOptions) {
+      filterOptions = {
+        years: Array.from(new Set(byMonth.map((m) => String(m.month || '').slice(0, 4)).filter(Boolean))).sort().reverse(),
+        bureaus: Array.from(new Set(byBureau.map((b) => b.bureau).filter(Boolean))).sort(sortUk),
+        states: Array.from(new Set(byState.map((s) => s.case_state).filter(Boolean))).sort(sortUk),
+        categories: (res[idxCatsOnly].results || []).map((x) => x.question_category).sort(sortUk),
+        prelimTypes: Array.from(new Set(byPrelim.map((p) => p.prelim || ''))).sort(sortUk),
+        jurists: scope.isAdmin ? Array.from(new Set(byJurist.map((j) => j.jurist_name).filter((n) => n && n !== '(не вказано)'))).sort(sortUk) : []
+      };
+    } else if (!unfiltered && wantOptions && idxOptStart !== -1) {
+      filterOptions = {
+        years: (res[idxOptStart].results || []).map((x) => x.record_year).sort().reverse(),
+        bureaus: (res[idxOptStart + 1].results || []).map((x) => x.bureau).sort(sortUk),
+        states: (res[idxOptStart + 2].results || []).map((x) => x.case_state).sort(sortUk),
+        categories: (res[idxOptStart + 3].results || []).map((x) => x.question_category).sort(sortUk),
+        prelimTypes: (res[idxOptStart + 4].results || []).map((x) => x.preliminary_review_type || '').sort(sortUk),
+        jurists: scope.isAdmin ? (res[idxOptStart + 5].results || []).map((x) => x.jurist_name).sort(sortUk) : []
+      };
+    }
 
-    return jsonResponse({
+    const payload = {
       ok: true,
       scope: scope.isAdmin ? 'all' : 'own',
       ownJuristName: scope.ownJuristName,
@@ -1227,18 +1321,27 @@ async function handleRoute(request, env, ctx) {
         openIssuesCount: Number(kpi.open_issues_count) || 0,
         fixedWaitingCount: Number(kpi.fixed_waiting_count) || 0,
         changedCount: Number(kpi.changed_count) || 0,
-        byMonth: res[1].results || [],
-        byBureau: res[2].results || [],
-        byPrelim: res[3].results || [],
-        byState: res[4].results || [],
+        byMonth,
+        byBureau,
+        byPrelim,
+        byState,
         byCategory: res[5].results || [],
         byRemoteUnit: res[6].results || [],
         byCharacteristics,
         byJurist
       },
       filterOptions,
-      imports: res[13].results || []
-    }, 200, request, env);
+      imports: res[8].results || []
+    };
+
+    const payloadJson = JSON.stringify(payload);
+    ctx.waitUntil(
+      env.DB.prepare(
+        'INSERT OR REPLACE INTO summary_cache (cache_key, payload_json, updated_at) VALUES (?, ?, ?)'
+      ).bind(cacheKey, payloadJson, kyivNow().iso).run().catch(() => {})
+    );
+
+    return jsonResponse(payload, 200, request, env);
   }
 
   if (method === 'GET' && path === '/kias/quality') {
@@ -1390,6 +1493,7 @@ async function handleRoute(request, env, ctx) {
     const stmts = [];
     if (importMode === 'replace') {
       stmts.push(env.DB.prepare('DELETE FROM kias_records'));
+      stmts.push(env.DB.prepare('DELETE FROM summary_cache'));
     }
     stmts.push(
       env.DB.prepare(
@@ -1472,8 +1576,12 @@ async function handleRoute(request, env, ctx) {
       const slice = regNums.slice(i, i + 80);
       const placeholders = slice.map(() => '?').join(',');
       const exRes = await env.DB.prepare(
-        `SELECT registration_number, case_state, prev_case_state, state_changed_at,
-                quality_severity, review_status, review_note, reviewed_by, reviewed_at
+        `SELECT registration_number, registered_at, management, department, bureau, jurist_name,
+                client_characteristics, client_full_name, question_category, question_summary,
+                preliminary_review_type, aid_type, case_state, prev_case_state, state_changed_at,
+                written_file_url, written_note, is_written, consultation_unit, kias_case_id, kias_url,
+                quality_flags, quality_severity, issues_count,
+                review_status, review_note, reviewed_by, reviewed_at, rules_version
          FROM kias_records WHERE registration_number IN (${placeholders})`
       ).bind(...slice).all();
       for (const ex of (exRes.results || [])) {
@@ -1483,12 +1591,18 @@ async function handleRoute(request, env, ctx) {
 
     let insertedCount = 0;
     let updatedCount = 0;
+    let unchangedCount = 0;
     let fixedIssuesCount = 0;
     const upsertStmts = [];
 
     for (const item of prepared) {
       const qEval = evaluateKiasQuality(item, todayIso);
       const ex = existingMap.get(item.registration_number);
+
+      if (ex && isRecordUnchanged(ex, item, qEval.flags)) {
+        unchangedCount++;
+        continue;
+      }
 
       let prevCaseState = '';
       let stateChangedAt = '';
@@ -1599,6 +1713,7 @@ async function handleRoute(request, env, ctx) {
       processed: prepared.length,
       insertedCount,
       updatedCount,
+      unchangedCount,
       fixedIssuesCount
     }, 200, request, env);
   }
@@ -1610,20 +1725,25 @@ async function handleRoute(request, env, ctx) {
     if (!importId) throw new HttpError(400, 'Відсутній importId');
 
     const dupRes = await recomputeSameDayDuplicates(env, importId);
-    await env.DB.prepare(
-      `UPDATE kias_imports
-       SET total_rows = ?, inserted_count = ?, updated_count = ?, fixed_issues_count = ?,
-           period_from = ?, period_to = ?
-       WHERE id = ?`
-    ).bind(
-      Math.max(0, Number(b.totalRows) || 0),
-      Math.max(0, Number(b.insertedCount) || 0),
-      Math.max(0, Number(b.updatedCount) || 0),
-      Math.max(0, Number(b.fixedIssuesCount) || 0),
-      dupRes.periodFrom,
-      dupRes.periodTo,
-      importId
-    ).run();
+    const finalFrom = String(b.periodFrom || dupRes.periodFrom || '');
+    const finalTo = String(b.periodTo || dupRes.periodTo || '');
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE kias_imports
+         SET total_rows = ?, inserted_count = ?, updated_count = ?, fixed_issues_count = ?,
+             period_from = ?, period_to = ?
+         WHERE id = ?`
+      ).bind(
+        Math.max(0, Number(b.totalRows) || 0),
+        Math.max(0, Number(b.insertedCount) || 0),
+        Math.max(0, Number(b.updatedCount) || 0),
+        Math.max(0, Number(b.fixedIssuesCount) || 0),
+        finalFrom,
+        finalTo,
+        importId
+      ),
+      env.DB.prepare('DELETE FROM summary_cache')
+    ]);
 
     const impRecord = await env.DB.prepare('SELECT * FROM kias_imports WHERE id = ?').bind(importId).first();
     return jsonResponse({ ok: true, importRecord, sameDayDupRows: dupRes.sameDayDupRows }, 200, request, env);
@@ -1654,11 +1774,16 @@ async function handleRoute(request, env, ctx) {
     }
 
     const now = kyivNow();
-    await env.DB.prepare(
-      `UPDATE kias_records
-       SET review_status = ?, review_note = ?, reviewed_by = ?, reviewed_at = ?
-       WHERE registration_number = ?`
-    ).bind(reviewStatus, reviewNote, user.full_name, now.iso, regNum).run();
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE kias_records
+         SET review_status = ?, review_note = ?, reviewed_by = ?, reviewed_at = ?
+         WHERE registration_number = ?`
+      ).bind(reviewStatus, reviewNote, user.full_name, now.iso, regNum),
+      env.DB.prepare(
+        "DELETE FROM summary_cache WHERE cache_key LIKE 'all|%' OR cache_key LIKE ?"
+      ).bind(`own:${existing.jurist_name_lower || ''}|%`)
+    ]);
 
     const updated = await env.DB.prepare('SELECT * FROM kias_records WHERE registration_number = ?').bind(regNum).first();
     return jsonResponse({ ok: true, record: mapRecordRow(updated) }, 200, request, env);
@@ -1696,6 +1821,7 @@ async function handleRoute(request, env, ctx) {
     if (mode === 'replace') {
       stmts.push(env.DB.prepare('DELETE FROM kias_records'));
       stmts.push(env.DB.prepare('DELETE FROM kias_imports'));
+      stmts.push(env.DB.prepare('DELETE FROM summary_cache'));
     }
     if (Array.isArray(b.imports)) {
       for (const imp of b.imports) {
@@ -1825,6 +1951,7 @@ async function handleRoute(request, env, ctx) {
   if (method === 'POST' && path === '/kias/backup/import-finalize') {
     requireAdmin(session);
     const dupRes = await recomputeSameDayDuplicates(env, '');
+    await env.DB.prepare('DELETE FROM summary_cache').run();
     return jsonResponse({ ok: true, dupChanged: dupRes.changedCount }, 200, request, env);
   }
 
@@ -1832,7 +1959,8 @@ async function handleRoute(request, env, ctx) {
     requireAdmin(session);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM kias_records'),
-      env.DB.prepare('DELETE FROM kias_imports')
+      env.DB.prepare('DELETE FROM kias_imports'),
+      env.DB.prepare('DELETE FROM summary_cache')
     ]);
     return jsonResponse({ ok: true }, 200, request, env);
   }
