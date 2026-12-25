@@ -178,6 +178,68 @@ html.dark .kias-excel-table tbody tr:nth-child(even) {
   }
 }
 
+/* Помітна горизонтальна прокрутка (верхня синхронізована + нижня) для Реєстру КІАС */
+.kias-top-scrollbar {
+  height: 14px;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  scrollbar-width: auto;
+  scrollbar-color: #64748b #e2e8f0;
+}
+
+.kias-excel-scroll {
+  scrollbar-width: auto;
+  scrollbar-color: #64748b #e2e8f0;
+}
+
+html.dark .kias-top-scrollbar,
+html.dark .kias-excel-scroll {
+  scrollbar-color: #64748b #1e293b;
+}
+
+.kias-top-scrollbar::-webkit-scrollbar {
+  height: 14px;
+}
+
+.kias-excel-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 14px;
+}
+
+.kias-top-scrollbar::-webkit-scrollbar-track,
+.kias-excel-scroll::-webkit-scrollbar-track {
+  background: #e2e8f0;
+  border-radius: 9999px;
+}
+
+html.dark .kias-top-scrollbar::-webkit-scrollbar-track,
+html.dark .kias-excel-scroll::-webkit-scrollbar-track {
+  background: #1e293b;
+}
+
+.kias-top-scrollbar::-webkit-scrollbar-thumb,
+.kias-excel-scroll::-webkit-scrollbar-thumb {
+  background: #64748b;
+  border-radius: 9999px;
+  border: 2px solid #e2e8f0;
+}
+
+html.dark .kias-top-scrollbar::-webkit-scrollbar-thumb,
+html.dark .kias-excel-scroll::-webkit-scrollbar-thumb {
+  background: #64748b;
+  border-color: #1e293b;
+}
+
+.kias-top-scrollbar::-webkit-scrollbar-thumb:hover,
+.kias-excel-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--bpd-emerald);
+}
+
+html.dark .kias-top-scrollbar::-webkit-scrollbar-thumb:hover,
+html.dark .kias-excel-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--bpd-emerald-dark);
+}
+
 /* Стилі для друку */
 @media print {
   header,

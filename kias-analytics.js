@@ -110,6 +110,7 @@
     recordsHasMore: false,
     recordsOffset: 0,
     recordsLoading: false,
+    recordsScrollLeft: 0,
     clientsSearch: '',
     clientsMinCases: 'ALL',
     clientsSort: 'cases',
@@ -135,6 +136,8 @@
   };
 
   var searchTimers = { quality: null, records: null, clients: null };
+  var recordsResizeObserver = null;
+  var recordsWindowResizeHandler = null;
 
   function asArr(v) {
     return Array.isArray(v) ? v : [];
@@ -1531,8 +1534,20 @@
     }
 
     html +=
-      '<div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-auto max-h-[72vh]">' +
-        '<table class="kias-excel-table w-full text-left border-collapse font-body text-body-sm">' +
+      '<div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-hidden">' +
+        '<div id="kias-rec-scroll-bar" class="hidden px-2 py-1.5 bg-light-surface-variant dark:bg-dark-surface-variant border-b border-light-outline dark:border-dark-outline flex items-center gap-2">' +
+          '<button type="button" id="kias-rec-scroll-left" title="Прокрутити таблицю вліво" aria-label="Прокрутити таблицю вліво" class="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors">' +
+            '<span class="material-symbols-outlined text-[18px]">chevron_left</span>' +
+          '</button>' +
+          '<div id="kias-rec-top-scroll" class="kias-top-scrollbar flex-1" aria-label="Горизонтальна прокрутка таблиці Реєстру КІАС">' +
+            '<div id="kias-rec-top-scroll-inner" class="h-px"></div>' +
+          '</div>' +
+          '<button type="button" id="kias-rec-scroll-right" title="Прокрутити таблицю вправо" aria-label="Прокрутити таблицю вправо" class="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:bg-light-primary-tint dark:hover:bg-dark-primary-tint disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors">' +
+            '<span class="material-symbols-outlined text-[18px]">chevron_right</span>' +
+          '</button>' +
+        '</div>' +
+        '<div id="kias-rec-table-wrap" class="kias-excel-scroll overflow-x-scroll overflow-y-auto max-h-[65vh]">' +
+          '<table id="kias-rec-table" class="kias-excel-table w-full text-left border-collapse font-body text-body-sm">' +
           '<thead><tr class="border-b border-light-outline dark:border-dark-outline font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">' +
             '<th class="kias-col-date p-2 whitespace-nowrap">Дата справи</th>' +
             '<th class="kias-col-num p-2 whitespace-nowrap">Номер справи</th>' +
@@ -1588,6 +1603,7 @@
               : '<tr><td colspan="14" class="p-4 text-center text-light-on-surface-variant dark:text-dark-on-surface-variant">Записів за обраними фільтрами не знайдено</td></tr>') +
           '</tbody>' +
         '</table>' +
+        '</div>' +
       '</div>';
 
     if (kiasState.recordsHasMore) {
@@ -2064,6 +2080,101 @@
       recMoreBtn.addEventListener('click', function () { loadRecordsData(container, ctx, true); });
     }
 
+    // Cleanup previous Records horizontal scroll listeners/observers
+    if (recordsResizeObserver) {
+      recordsResizeObserver.disconnect();
+      recordsResizeObserver = null;
+    }
+    if (recordsWindowResizeHandler) {
+      window.removeEventListener('resize', recordsWindowResizeHandler);
+      recordsWindowResizeHandler = null;
+    }
+
+    var recWrap = document.getElementById('kias-rec-table-wrap');
+    var recTable = document.getElementById('kias-rec-table');
+    var recScrollBar = document.getElementById('kias-rec-scroll-bar');
+    var recTopScroll = document.getElementById('kias-rec-top-scroll');
+    var recTopInner = document.getElementById('kias-rec-top-scroll-inner');
+    var recScrollLeftBtn = document.getElementById('kias-rec-scroll-left');
+    var recScrollRightBtn = document.getElementById('kias-rec-scroll-right');
+    if (recWrap && recScrollBar && recTopScroll && recTopInner) {
+      var syncingRecScroll = false;
+
+      var updateRecScrollButtons = function (maxScroll) {
+        if (recScrollLeftBtn) recScrollLeftBtn.disabled = recWrap.scrollLeft <= 1;
+        if (recScrollRightBtn) recScrollRightBtn.disabled = recWrap.scrollLeft >= maxScroll - 1;
+      };
+
+      var syncScrollGeometry = function () {
+        var maxTableScroll = Math.max(0, recWrap.scrollWidth - recWrap.clientWidth);
+        var needsScroll = maxTableScroll > 2;
+        recScrollBar.classList.toggle('hidden', !needsScroll);
+        if (needsScroll) {
+          recTopInner.style.width = (recTopScroll.clientWidth + maxTableScroll) + 'px';
+        }
+        var targetLeft = Math.max(0, Math.min(maxTableScroll, Number(kiasState.recordsScrollLeft) || 0));
+        syncingRecScroll = true;
+        recWrap.scrollLeft = targetLeft;
+        recTopScroll.scrollLeft = targetLeft;
+        kiasState.recordsScrollLeft = targetLeft;
+        syncingRecScroll = false;
+        updateRecScrollButtons(maxTableScroll);
+      };
+
+      recTopScroll.addEventListener('scroll', function () {
+        if (syncingRecScroll) return;
+        syncingRecScroll = true;
+        recWrap.scrollLeft = recTopScroll.scrollLeft;
+        kiasState.recordsScrollLeft = recWrap.scrollLeft;
+        syncingRecScroll = false;
+        updateRecScrollButtons(Math.max(0, recWrap.scrollWidth - recWrap.clientWidth));
+      });
+
+      recWrap.addEventListener('scroll', function () {
+        if (syncingRecScroll) return;
+        syncingRecScroll = true;
+        recTopScroll.scrollLeft = recWrap.scrollLeft;
+        kiasState.recordsScrollLeft = recWrap.scrollLeft;
+        syncingRecScroll = false;
+        updateRecScrollButtons(Math.max(0, recWrap.scrollWidth - recWrap.clientWidth));
+      });
+
+      if (recScrollLeftBtn) {
+        recScrollLeftBtn.addEventListener('click', function () {
+          recWrap.scrollBy({ left: -420, behavior: 'smooth' });
+        });
+      }
+      if (recScrollRightBtn) {
+        recScrollRightBtn.addEventListener('click', function () {
+          recWrap.scrollBy({ left: 420, behavior: 'smooth' });
+        });
+      }
+
+      recWrap.addEventListener('wheel', function (ev) {
+        if (ev.shiftKey && Math.abs(ev.deltaY) > 0 && ev.deltaX === 0) {
+          ev.preventDefault();
+          recWrap.scrollLeft += ev.deltaY;
+        }
+      }, { passive: false });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        recordsResizeObserver = new ResizeObserver(function () {
+          syncScrollGeometry();
+        });
+        recordsResizeObserver.observe(recWrap);
+        if (recTable) recordsResizeObserver.observe(recTable);
+      }
+      recordsWindowResizeHandler = function () {
+        syncScrollGeometry();
+      };
+      window.addEventListener('resize', recordsWindowResizeHandler);
+      if (typeof requestAnimationFrame !== 'undefined') {
+        requestAnimationFrame(syncScrollGeometry);
+      } else {
+        syncScrollGeometry();
+      }
+    }
+
     // Clients tab events
     var cliSearchEl = document.getElementById('kias-cli-search');
     if (cliSearchEl) {
@@ -2286,6 +2397,7 @@
     kiasState.summaryData = null;
     kiasState.qualityItems = [];
     kiasState.recordsItems = [];
+    kiasState.recordsScrollLeft = 0;
     kiasState.clientsItems = [];
     kiasState.expandedClients = {};
     kiasState.clientCasesCache = {};
@@ -2309,6 +2421,7 @@
       kiasState.qualityReviewStatus = 'open';
       kiasState.qualityItems = [];
       kiasState.recordsItems = [];
+      kiasState.recordsScrollLeft = 0;
       kiasState.summaryData = null;
       kiasState.lastLoadedAt = 0;
     } else if (!kiasState.tab) {
